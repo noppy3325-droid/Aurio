@@ -257,7 +257,7 @@ private fun SearchField(
         decorationBox = { field ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    .clip(LumaShapes.Search).background(scheme.onSurface.copy(.065f)).padding(start = 12.dp, end = 4.dp),
+                    .clip(LumaShapes.Search).background(scheme.surfaceVariant).padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

@@ -16,12 +16,24 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.highlight.Highlight
 
 object LumaColors {
-    val Accent = Color(0xFFC43B5A)
-    val Light = Color(0xFFF7F7F9)
-    val Dark = Color(0xFF121215)
+    val Accent = Color(0xFFAD3050)
+    val Light = Color(0xFFF5F5F7)
+    val Dark = Color(0xFF101114)
 }
-object LumaSpacing { val Small = 8.dp; val Medium = 16.dp; val Page = 24.dp; val Section = 32.dp }
-object LumaShapes { val Artwork = RoundedCornerShape(14.dp); val Search = RoundedCornerShape(14.dp); val Pill = RoundedCornerShape(50) }
+object LumaSpacing {
+    val Small = 8.dp
+    val Medium = 16.dp
+    val Page = 24.dp
+    val Section = 32.dp
+}
+object LumaShapes {
+    val Artwork = RoundedCornerShape(14.dp)
+    val Search = RoundedCornerShape(14.dp)
+    val Group = RoundedCornerShape(18.dp)
+    val Sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val Dialog = RoundedCornerShape(26.dp)
+    val Pill = RoundedCornerShape(50)
+}
 internal object LumaDock {
     val HorizontalMargin = 16.dp
     val BottomMargin = 12.dp
@@ -58,9 +70,56 @@ val LumaTypography = Typography(
     labelSmall = TextStyle(fontFamily = AurioFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
 )
 
+private val lightInk = Color(0xFF17171B)
+private val darkInk = Color(0xFFF4F4F6)
+private val aurioLightColors = lightColorScheme(
+    primary = LumaColors.Accent, onPrimary = Color.White,
+    primaryContainer = Color(0xFFF9DCE3), onPrimaryContainer = Color(0xFF70223A),
+    secondary = Color(0xFF6F5260), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFF0E2E8), onSecondaryContainer = lightInk,
+    tertiary = Color(0xFF55636A), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE3E9EC), onTertiaryContainer = lightInk,
+    background = LumaColors.Light, onBackground = lightInk,
+    surface = Color.White, onSurface = lightInk,
+    surfaceVariant = Color(0xFFEDEDF0), onSurfaceVariant = Color(0xFF62636D),
+    surfaceDim = Color(0xFFE5E5EA), surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFB),
+    surfaceContainer = Color(0xFFF0F0F3), surfaceContainerHigh = Color(0xFFEAEAEF),
+    surfaceContainerHighest = Color(0xFFE4E4EA),
+    outline = Color(0xFF747580), outlineVariant = Color(0xFFD8D8E0),
+    inverseSurface = Color(0xFF292A30), inverseOnSurface = darkInk, inversePrimary = Color(0xFFF69BB1),
+)
+private val aurioDarkColors = darkColorScheme(
+    primary = Color(0xFFF698AE), onPrimary = Color(0xFF491024),
+    primaryContainer = Color(0xFF5D2335), onPrimaryContainer = Color(0xFFFFD9E2),
+    secondary = Color(0xFFD9B5C2), onSecondary = Color(0xFF38232C),
+    secondaryContainer = Color(0xFF3E3038), onSecondaryContainer = darkInk,
+    tertiary = Color(0xFFB6C9D0), onTertiary = Color(0xFF233137),
+    tertiaryContainer = Color(0xFF334249), onTertiaryContainer = darkInk,
+    background = LumaColors.Dark, onBackground = darkInk,
+    surface = Color(0xFF1D1E23), onSurface = darkInk,
+    surfaceVariant = Color(0xFF282A31), onSurfaceVariant = Color(0xFFB3B3BE),
+    surfaceDim = LumaColors.Dark, surfaceBright = Color(0xFF3B3C44),
+    surfaceContainerLowest = Color(0xFF0C0D10), surfaceContainerLow = Color(0xFF18191D),
+    surfaceContainer = Color(0xFF22232A), surfaceContainerHigh = Color(0xFF2C2D34),
+    surfaceContainerHighest = Color(0xFF373840),
+    outline = Color(0xFF9D9EAA), outlineVariant = Color(0xFF42434C),
+    inverseSurface = Color(0xFFE8E8ED), inverseOnSurface = lightInk, inversePrimary = LumaColors.Accent,
+)
+private val aurioMaterialShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = LumaShapes.Artwork,
+    large = LumaShapes.Group,
+    extraLarge = LumaShapes.Dialog,
+)
+
 @Composable fun LumaTheme(theme: String, content: @Composable () -> Unit) {
     val dark = theme == "dark" || theme == "system" && isSystemInDarkTheme()
-    val colors = if (dark) darkColorScheme(primary = Color(0xFFEE7791), background = LumaColors.Dark, surface = Color(0xFF202024), onBackground = Color(0xFFF7F7F9), onSurface = Color(0xFFF7F7F9), onSurfaceVariant = Color(0xFFB5B5BE))
-        else lightColorScheme(primary = LumaColors.Accent, background = LumaColors.Light, surface = Color.White, onBackground = Color(0xFF19191D), onSurface = Color(0xFF19191D), onSurfaceVariant = Color(0xFF72727B))
-    MaterialTheme(colorScheme = colors, typography = LumaTypography, content = content)
+    MaterialTheme(
+        colorScheme = if (dark) aurioDarkColors else aurioLightColors,
+        typography = LumaTypography,
+        shapes = aurioMaterialShapes,
+        content = content,
+    )
 }

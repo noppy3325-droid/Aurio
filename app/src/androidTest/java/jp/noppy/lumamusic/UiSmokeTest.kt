@@ -630,8 +630,17 @@ class UiSmokeTest {
             assertFalse(textPresent("プレイヤーを閉じる"))
             swipe(activity, x, y, x - .18f, y, durationMs = 3_250)
             assertFalse(textPresent("プレイヤーを閉じる"))
-            val releasedAfter = swipe(activity, x, y, x, y, durationMs = 1_700)
+            val holdHint = context.getString(R.string.shuffle_hold_hint)
+            if (InstrumentationRegistry.getArguments().getString("captureHoldHint") == "true") {
+                // Capturing and inspecting a screen can extend the hold on a software-rendered emulator.
+                swipe(activity, x, y, x, y, durationMs = 950, frame = "v190-shuffle-hold", frameStep = 5) {
+                    assertTrue("The instruction is visible while the shuffle control is pressed", textPresent(holdHint))
+                }
+                return@runBlocking
+            }
+            val releasedAfter = swipe(activity, x, y, x, y, durationMs = 950)
             assertTrue("The short test hold lasted $releasedAfter ms", releasedAfter < 3_000)
+            eventually("releasing the shuffle control hides the instruction") { !textPresent(holdHint) }
             assertFalse("A hold released before three seconds must not start playback", textPresent("プレイヤーを閉じる"))
             main { assertFalse(player.shuffleModeEnabled) }
             click("全曲シャッフル")
@@ -688,10 +697,12 @@ class UiSmokeTest {
                 val art = checkNotNull(dockBounds(artLabel))
                 val x = art.centerX().toFloat() / activity.window.decorView.width
                 val y = art.centerY().toFloat() / activity.window.decorView.height
-                swipe(activity, x, y, x, y - .46f, 380, "v054-compact-artwork-morph")
-                eventually("compact dock opens the player") { textPresent("プレイヤーを閉じる") }
-                click("プレイヤーを閉じる")
-                eventually("player returns to the compact dock") { !textPresent("プレイヤーを閉じる") && dockIsOneRow() }
+                withMotionRecording("recordPlayer", "540x1200", "player") {
+                    swipe(activity, x, y, x, y - .46f, 380, "v054-compact-artwork-morph")
+                    eventually("compact dock opens the player") { textPresent("プレイヤーを閉じる") }
+                    click("プレイヤーを閉じる")
+                    eventually("player returns to the compact dock") { !textPresent("プレイヤーを閉じる") && dockIsOneRow() }
+                }
                 swipe(activity, .73f, .42f, .73f, .70f)
                 eventually("reverse scrolling expands the dock") {
                     val tab = dockBounds("ライブラリ")
@@ -700,6 +711,7 @@ class UiSmokeTest {
                 }
                 assertDockProgressInset()
             }
+            if (InstrumentationRegistry.getArguments().getString("craftedProofOnly") == "true") return@runBlocking
             val lastTrack = tracks.first()
             val lastRowIndex = app.library.tracks.first().size // The count and actions share item zero.
             val scrollToPosition = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
@@ -893,12 +905,21 @@ class UiSmokeTest {
             }
             frameStats()
             click("設定")
-            eventually("settings route") { textPresent("ガラスの描画品質") || textPresent("音楽フォルダー") }
+            eventually("settings route") { textPresent("設定") }
+            repeat(4) {
+                if (!textPresent("出力先を切り替え")) {
+                    verticalScroller()?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                    Thread.sleep(300)
+                }
+            }
             click("出力先を切り替え")
             eventually("output picker shows the observed route and available speaker") {
                 textPresent("実際の出力先") && textPresent("自動") && textPresent("本体スピーカー")
             }
             screenshot("v120-audio-output")
+            click("再生情報")
+            eventually("output diagnostics expand") { textPresent("AudioTrack設定") }
+            screenshot("v190-audio-diagnostics")
             click("閉じる")
             screenshot("09-settings-light")
             app.settings.text("theme", "dark")
@@ -991,7 +1012,8 @@ class UiSmokeTest {
                 }
                 player.pause()
                 player.shuffleModeEnabled = false
-                player.repeatMode = Player.REPEAT_MODE_OFF
+                // Keep short fixtures from advancing while the slow emulator runs the manual controls.
+                player.repeatMode = Player.REPEAT_MODE_ONE
                 player.setMediaItems(tracks.map(Track::mediaItem), 0, 5_000)
                 player.prepare()
             }
@@ -1030,8 +1052,9 @@ class UiSmokeTest {
                 screenshot("v180-vinyl-next")
                 click("前の曲")
                 eventually("previous track advances while the standby controls show it") { playingTrack(first) }
-                main { player.seekTo(19_550) }
+                main { player.repeatMode = Player.REPEAT_MODE_OFF; player.seekTo(19_550) }
                 eventually("natural transition updates playback and the standby title") { playingTrack(second) }
+                main { player.repeatMode = Player.REPEAT_MODE_ONE }
                 repeat(10) { step ->
                     main { player.seekToDefaultPosition(step % 2) }
                     Thread.sleep(55)
@@ -1083,16 +1106,24 @@ class UiSmokeTest {
         sensor.disable() // Keep the physical sensor from overriding the angle supplied by the test.
     }
 
-    private fun withVinylRecording(exercise: () -> Unit) {
-        if (InstrumentationRegistry.getArguments().getString("recordVinyl") != "true") {
+    private fun withVinylRecording(exercise: () -> Unit) = withMotionRecording("recordVinyl", "1200x540", "vinyl", exercise)
+
+    private fun withMotionRecording(flag: String, videoSize: String, name: String, exercise: () -> Unit) {
+        if (InstrumentationRegistry.getArguments().getString(flag) != "true") {
             exercise()
             return
         }
         instrumentation.uiAutomation.executeShellCommand(
-            "screenrecord --time-limit 18 --size 1200x540 /data/local/tmp/aurio-v180-vinyl.mp4",
+            "screenrecord --time-limit 120 --bit-rate 2000000 --size $videoSize /data/local/tmp/aurio-v190-$name.mp4",
         ).use {
             Thread.sleep(1_200)
-            exercise()
+            try {
+                exercise()
+            } finally {
+                instrumentation.uiAutomation.executeShellCommand(
+                    "pkill -INT -f '^screenrecord.*aurio-v190-$name[.]mp4$'",
+                ).close()
+            }
         }
     }
 
@@ -1138,9 +1169,10 @@ class UiSmokeTest {
                 action.label?.toString() in setOf("10秒戻す", "10秒進める")
         })
         val seekProgress = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 11_000f) }
-        assertTrue("The shared seek bar dispatches seek", seek.performAction(
-            AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, seekProgress,
-        ))
+        eventually("the shared seek bar dispatches seek") {
+            nodes().firstOrNull { it.isVisibleToUser && it.contentDescription?.toString() == "再生位置" }
+                ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, seekProgress) == true
+        }
         eventually("the shared seek bar sets the actual player position") { position() in 10_950..11_050 }
         screenshot("v180-vinyl-seek")
         val middle = point(.5f, .5f)

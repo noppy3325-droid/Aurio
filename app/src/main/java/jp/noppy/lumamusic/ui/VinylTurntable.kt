@@ -2,7 +2,6 @@ package jp.noppy.lumamusic.ui
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -32,9 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,14 +50,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.playback.PlaybackUi
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.isActive
 
-private const val ExchangeMillis = 525
-private const val CueMillis = 125
+private const val ExchangeMillis = 550
+private const val CueMillis = 180
+private const val ExchangeCueMillis = 100
+private const val MaxSpinFrameNanos = 50_000_000L
 private const val ParkedAngle = 83f
 private const val PlayingAngle = 106f
 
@@ -70,47 +77,61 @@ internal fun VinylTurntable(
     artwork: PlayerArtworkScene?,
     title: String,
     playback: PlaybackUi,
-    resumed: Boolean,
+    visible: Boolean,
     toggle: () -> Unit,
 ) {
     val context = LocalContext.current
-    val systemReduced = remember(context, resumed) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val systemReduced = remember(context, visible) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     val reduced = LocalReducedMotion.current || systemReduced
     val mediaId = playback.mediaId
-    val rotation = remember(mediaId) { VinylRotation() }
-    val target = VinylRecord(mediaId, VinylPrint(artwork?.hero, title, rotation))
+    val transition = playback.mediaItemTransition
+    val rotation = remember(mediaId, transition) { VinylRotation() }
+    val target = VinylRecord(mediaId, VinylPrint(artwork?.hero, title, rotation), transition)
     var displayed by remember { mutableStateOf(VinylExchange(target)) }
     val previous = displayed
-    val exchange = previous.show(target, animate = resumed && !reduced)
+    val exchange = previous.show(target, animate = visible && !reduced)
     SideEffect {
         if (displayed === previous && exchange !== previous) displayed = exchange
     }
 
     val departure = exchange.outgoing
-    val motion = remember(departure) { Animatable(0f) }
-    LaunchedEffect(departure) {
-        if (departure != null) {
-            motion.animateTo(1f, tween(ExchangeMillis, easing = LinearEasing))
-            if (displayed.outgoing === departure) displayed = displayed.finish()
+    val exchanging = departure != null
+    val generation = exchange.generation
+    val motion = remember(generation) { Animatable(0f) }
+    LaunchedEffect(lifecycle, generation, exchanging) {
+        if (exchanging) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                try {
+                    motion.animateTo(1f, tween(ExchangeMillis, easing = LinearEasing))
+                } finally {
+                    displayed = displayed.finish(generation)
+                }
+            }
         }
     }
 
-    val playingOnDeck = resumed && mediaId != null && playback.playing && departure == null
+    val playingOnDeck = visible && mediaId != null && playback.playing && !exchanging
     val stylus = animateFloatAsState(
-        targetValue = if (playingOnDeck) PlayingAngle else ParkedAngle,
-        animationSpec = if (reduced || !resumed) snap() else tween(CueMillis),
+        targetValue = if (playingOnDeck) 1f else 0f,
+        animationSpec = if (reduced || !visible) snap() else tween(
+            if (exchanging) ExchangeCueMillis else CueMillis,
+            easing = LinearEasing,
+        ),
         label = "tonearm cue",
     )
     val spinning = playingOnDeck && !reduced
-    LaunchedEffect(rotation, spinning) {
+    LaunchedEffect(lifecycle, rotation, spinning) {
         if (!spinning) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (isActive) {
-            withFrameNanos { frame ->
-                rotation.angle = advanceVinylRotation(rotation.angle, frame - last)
-                last = frame
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var last = withFrameNanos { it }
+            while (isActive) {
+                withFrameNanos { frame ->
+                    rotation.angle = advanceVinylRotation(rotation.angle, (frame - last).coerceIn(0L, MaxSpinFrameNanos))
+                    last = frame
+                }
             }
         }
     }
@@ -118,38 +139,36 @@ internal fun VinylTurntable(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
         Box(Modifier.size(side).clipToBounds()) {
-            Platter(Modifier.matchParentSize())
+            TurntableBase(Modifier.matchParentSize())
             val discBounds = Modifier.offset(x = side * .05f, y = side * .11f).size(side * .80f)
             if (departure != null) {
                 VinylDisc(
                     departure.content,
                     discBounds.graphicsLayer {
                         val phase = motion.value
-                        val exit = easedPhase(phase, .24f, .71f)
-                        val lift = easedPhase(phase, .16f, .36f)
-                        translationX = -size.width * 1.12f * exit
-                        translationY = -size.height * .06f * lift
-                        scaleX = 1f + .045f * lift
+                        val exit = vinylPhase(phase, .24f, .68f)
+                        val lift = vinylPhase(phase, .13f, .32f)
+                        translationX = -size.width * 1.22f * exit
+                        translationY = -size.height * .043f * lift
+                        scaleX = 1f + .036f * lift
                         scaleY = scaleX
-                        alpha = 1f - easedPhase(phase, .52f, .71f)
-                        shadowElevation = 14.dp.toPx() * lift
+                        shadowElevation = size.width * .05f * lift
                         shape = CircleShape
                     },
                 )
             }
-            val arrival = if (departure == null) Modifier else Modifier.graphicsLayer {
+            val arrival = if (!exchanging) Modifier else Modifier.graphicsLayer {
                 val phase = motion.value
-                val enter = easedPhase(phase, .40f, 1f)
-                val lift = 1f - easedPhase(phase, .70f, 1f)
-                translationX = size.width * 1.12f * (1f - enter)
-                translationY = -size.height * .06f * lift
-                scaleX = 1f + .045f * lift
+                val enter = vinylPhase(phase, .40f, .92f)
+                val lift = 1f - vinylPhase(phase, .83f, 1f)
+                translationX = size.width * 1.26f * (1f - enter)
+                translationY = -size.height * .043f * lift
+                scaleX = 1f + .036f * lift
                 scaleY = scaleX
-                alpha = easedPhase(phase, .40f, .65f)
-                shadowElevation = 14.dp.toPx() * lift
+                shadowElevation = size.width * .05f * lift
                 shape = CircleShape
             }
-            val control = if (mediaId != null && resumed) {
+            val control = if (mediaId != null && visible) {
                 val recordLabel = stringResource(R.string.player_vinyl_record)
                 Modifier.semantics { contentDescription = recordLabel }.cancelDiscTapOnDrag().clickable(
                     onClickLabel = stringResource(if (playback.playing) R.string.player_pause else R.string.player_play),
@@ -182,9 +201,6 @@ private fun Modifier.cancelDiscTapOnDrag(): Modifier = pointerInput(Unit) {
     }
 }
 
-private fun easedPhase(progress: Float, start: Float, end: Float): Float =
-    FastOutSlowInEasing.transform(((progress - start) / (end - start)).coerceIn(0f, 1f))
-
 @Composable
 private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
     Box(modifier) {
@@ -202,70 +218,95 @@ private fun VinylDisc(print: VinylPrint, modifier: Modifier) {
             }
             Box(Modifier.matchParentSize().drawWithCache {
                 val radius = size.minDimension / 2f
-                val grooves = (1..34).map { radius * (.20f + it * .022f) }
-                val light = Color.White.copy(alpha = .11f)
-                val dark = Color.Black.copy(alpha = .16f)
-                val stroke = Stroke(.6.dp.toPx())
+                val grooves = (1..30).map { radius * (.24f + it * .022f) }
+                val light = Color.White.copy(alpha = .065f)
+                val dark = Color.Black.copy(alpha = .085f)
+                val stroke = Stroke((radius * .0045f).coerceAtLeast(.55f))
                 onDrawBehind {
                     grooves.forEachIndexed { i, ring ->
                         drawCircle(if (i % 3 == 0) light else dark, ring, style = stroke)
                     }
-                    drawCircle(Color(0xFF141317), radius * .983f, style = Stroke(radius * .035f))
+                    drawCircle(Color(0xFF151518), radius * .977f, style = Stroke(radius * .048f))
+                    drawCircle(light, radius * .957f, style = stroke)
+                    drawCircle(dark, radius * .14f, style = stroke)
+                    drawCircle(Color(0xFF302C30), radius * .044f)
+                    drawCircle(Color(0xFF100F12), radius * .026f)
+                    drawCircle(Color(0xFFA9A2A5), radius * .026f, style = Stroke(radius * .0035f))
                 }
             })
         }
         Box(Modifier.matchParentSize().drawWithCache {
             val radius = size.minDimension / 2f
             val highlight = Brush.linearGradient(
-                listOf(Color.White.copy(alpha = .15f), Color.Transparent, Color.Black.copy(alpha = .12f)),
-                start = Offset(0f, size.height * .18f), end = Offset(size.width, size.height * .84f),
+                .16f to Color.Transparent,
+                .43f to Color.White.copy(alpha = .09f),
+                .59f to Color.Transparent,
+                .91f to Color.Black.copy(alpha = .09f),
+                start = Offset(0f, size.height * .23f), end = Offset(size.width, size.height * .82f),
             )
             onDrawBehind {
                 drawCircle(highlight, radius * .97f)
-                drawCircle(Color(0xFF252228), radius * .046f)
-                drawCircle(Color(0xFFD8D2CE), radius * .027f)
-                drawCircle(Color(0xFF4C464B), radius * .012f)
             }
         })
     }
 }
 
 @Composable
-private fun Platter(modifier: Modifier) {
+private fun TurntableBase(modifier: Modifier) {
     Box(modifier.drawWithCache {
-        val center = Offset(size.width * .45f, size.width * .51f)
-        val radius = size.width * .40f
-        val material = Brush.linearGradient(listOf(Color(0xFF514D54), Color(0xFF0F0E12), Color(0xFF353239)))
+        val side = size.minDimension
+        val bodyPosition = Offset(side * .015f, side * .047f)
+        val bodySize = Size(side * .97f, side * .912f)
+        val corner = CornerRadius(side * .052f)
+        val center = Offset(side * .45f, side * .51f)
+        val radius = side * .40f
+        val plinth = Brush.verticalGradient(listOf(Color(0xFF302F34), Color(0xFF1D1C20), Color(0xFF17171A)))
+        val rest = Offset(side * .927f, side * .649f)
         onDrawBehind {
-            drawCircle(Color.Black.copy(alpha = .36f), radius + 11.dp.toPx(), center + Offset(0f, 5.dp.toPx()))
-            drawCircle(material, radius + 5.dp.toPx(), center)
-            drawCircle(Color.White.copy(alpha = .19f), radius + 4.dp.toPx(), center, style = Stroke(1.dp.toPx()))
-            drawCircle(Color(0xFFD8D2CE), radius * .024f, center)
+            drawRoundRect(Color.Black.copy(alpha = .42f), bodyPosition + Offset(0f, side * .022f), bodySize, corner)
+            drawRoundRect(plinth, bodyPosition, bodySize, corner)
+            drawRoundRect(Color.White.copy(alpha = .09f), bodyPosition, bodySize, corner, style = Stroke(side * .003f))
+            drawCircle(Color(0xFF111113), radius + side * .026f, center + Offset(0f, side * .008f))
+            drawCircle(Color(0xFF3A393D), radius + side * .018f, center)
+            drawCircle(Color(0xFF141417), radius + side * .010f, center)
+            drawCircle(Color.White.copy(alpha = .10f), radius + side * .015f, center, style = Stroke(side * .0025f))
+            drawCircle(Color(0xFFBEB8B9), radius * .023f, center)
+            drawRoundRect(Color(0xFF101013), rest, Size(side * .028f, side * .036f), CornerRadius(side * .005f))
         }
     })
 }
 
 @Composable
-private fun Tonearm(modifier: Modifier, cueAngle: () -> Float) {
+private fun Tonearm(modifier: Modifier, cueProgress: () -> Float) {
     Box(modifier.drawWithCache {
-        val pivot = Offset(size.width * .86f, size.width * .15f)
-        val armLength = size.width * .50f
+        val side = size.minDimension
+        val pivot = Offset(side * .87f, side * .15f)
+        val armLength = side * .50f
         onDrawBehind {
-            val radians = Math.toRadians(cueAngle().toDouble())
+            val progress = cueProgress()
+            val angle = ParkedAngle + (PlayingAngle - ParkedAngle) * tonearmSweep(progress)
+            val radians = Math.toRadians(angle.toDouble())
             val tip = pivot + Offset(cos(radians).toFloat(), sin(radians).toFloat()) * armLength
-            drawTonearm(pivot, tip)
+            drawTonearm(pivot, tip, tonearmLift(progress), side)
         }
     })
 }
 
-private fun DrawScope.drawTonearm(pivot: Offset, tip: Offset) {
-    val shadow = Offset(0f, 3.dp.toPx())
-    val body = Color(0xFFAAA5AB)
-    drawCircle(Color(0xFF252227), 12.dp.toPx(), pivot)
-    drawCircle(Color.White.copy(alpha = .22f), 11.dp.toPx(), pivot, style = Stroke(1.dp.toPx()))
-    drawLine(Color.Black.copy(alpha = .44f), pivot + shadow, tip + shadow, 7.dp.toPx())
-    drawLine(body, pivot, tip, 4.dp.toPx())
-    drawCircle(Color(0xFFD4CFD1), 5.dp.toPx(), pivot)
-    drawLine(Color(0xFF28252A), tip - (tip - pivot) * .13f, tip, 9.dp.toPx())
-    drawCircle(Color(0xFFE1DAD5), 2.dp.toPx(), tip)
+private fun DrawScope.drawTonearm(pivot: Offset, contact: Offset, lift: Float, side: Float) {
+    val tip = contact - Offset(0f, side * .034f * lift)
+    val shaft = tip - pivot
+    val bend = pivot + shaft * .76f + Offset(side * .014f, 0f)
+    val headshell = tip - shaft * .085f
+    val shadow = Offset(side * .006f, side * .013f)
+    val metal = Color(0xFFB8B3B4)
+    val dark = Color(0xFF242327)
+    drawCircle(dark, side * .049f, pivot)
+    drawCircle(Color.White.copy(alpha = .17f), side * .043f, pivot, style = Stroke(side * .003f))
+    drawLine(Color.Black.copy(alpha = .34f), pivot + shadow, contact + shadow, side * .027f, cap = StrokeCap.Round)
+    drawLine(dark, pivot - shaft * .115f, pivot, side * .035f, cap = StrokeCap.Round)
+    drawLine(metal, pivot, bend, side * .014f, cap = StrokeCap.Round)
+    drawLine(metal, bend, headshell, side * .014f, cap = StrokeCap.Round)
+    drawCircle(Color(0xFFD2CBCB), side * .018f, pivot)
+    drawLine(dark, headshell, tip, side * .032f, cap = StrokeCap.Round)
+    drawCircle(Color(0xFFEBE3DC), side * .006f, tip)
 }

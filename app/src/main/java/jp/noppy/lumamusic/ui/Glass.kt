@@ -4,10 +4,8 @@ import jp.noppy.lumamusic.R
 
 import androidx.compose.ui.res.stringResource
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -29,12 +26,6 @@ import coil3.compose.AsyncImage
 
 val Rose = LumaColors.Accent
 val Ink = LumaColors.Dark
-
-/** Plain settings/content grouping. Live glass is reserved for FloatingGlass controls. */
-@Composable fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(.07f))
-}
 
 @Composable fun Artwork(uri: String?, title: String, modifier: Modifier = Modifier, radius: Int = 14) {
     val seed = title.hashCode()
@@ -47,9 +38,7 @@ val Ink = LumaColors.Dark
 
 @Composable fun PressButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && !LocalReducedMotion.current) .96f else 1f, label = "press")
-    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(100)).background(LocalContentColor.current.copy(.06f))
+    Box(modifier.aurioPressScale(interactions).clip(LumaShapes.Pill).background(LocalContentColor.current.copy(.06f))
         .clickable(interactionSource = interactions, indication = null, onClick = onClick).padding(16.dp), contentAlignment = Alignment.Center) { content() }
 }
 

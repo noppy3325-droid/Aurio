@@ -1,0 +1,105 @@
+Applications Graphics Acceleration Info:
+Uptime: 7746803 Realtime: 7746803
+
+** Graphics info for pid 11264 [jp.noppy.lumamusic] **
+
+Stats since: 7513533552621ns
+Total frames rendered: 5548
+Janky frames: 4128 (74.41%)
+Janky frames (legacy): 5533 (99.73%)
+50th percentile: 65ms
+90th percentile: 109ms
+95th percentile: 129ms
+99th percentile: 200ms
+Number Missed Vsync: 2287
+Number High input latency: 2617
+Number Slow UI thread: 3000
+Number Slow bitmap uploads: 83
+Number Slow issue draw commands: 4122
+Number Frame deadline missed: 4128
+Number Frame deadline missed (legacy): 4331
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=0 11ms=1 12ms=3 13ms=1 14ms=0 15ms=1 16ms=1 17ms=4 18ms=4 19ms=8 20ms=8 21ms=7 22ms=8 23ms=14 24ms=21 25ms=11 26ms=26 27ms=23 28ms=24 29ms=26 30ms=32 31ms=41 32ms=85 34ms=116 36ms=127 38ms=139 40ms=150 42ms=158 44ms=171 46ms=132 48ms=382 53ms=365 57ms=343 61ms=324 65ms=326 69ms=280 73ms=253 77ms=247 81ms=202 85ms=202 89ms=163 93ms=167 97ms=142 101ms=122 105ms=87 109ms=86 113ms=77 117ms=50 121ms=51 125ms=39 129ms=33 133ms=25 150ms=149 200ms=36 250ms=18 300ms=17 350ms=9 400ms=2 450ms=4 500ms=1 550ms=1 600ms=1 650ms=2 700ms=0 750ms=0 800ms=0 850ms=0 900ms=0 950ms=0 1000ms=0 1050ms=0 1100ms=0 1150ms=0 1200ms=0 1250ms=0 1300ms=0 1350ms=0 1400ms=0 1450ms=0 1500ms=0 1550ms=0 1600ms=0 1650ms=0 1700ms=0 1750ms=0 1800ms=0 1850ms=0 1900ms=0 1950ms=0 2000ms=0 2050ms=0 2100ms=0 2150ms=0 2200ms=0 2250ms=0 2300ms=0 2350ms=0 2400ms=0 2450ms=0 2500ms=0 2550ms=0 2600ms=0 2650ms=0 2700ms=0 2750ms=0 2800ms=0 2850ms=0 2900ms=0 2950ms=0 3000ms=0 3050ms=0 3100ms=0 3150ms=0 3200ms=0 3250ms=0 3300ms=0 3350ms=0 3400ms=0 3450ms=0 3500ms=0 3550ms=0 3600ms=0 3650ms=0 3700ms=0 3750ms=0 3800ms=0 3850ms=0 3900ms=0 3950ms=0 4000ms=0 4050ms=0 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=0 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=0
+50th gpu percentile: 4950ms
+90th gpu percentile: 4950ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+GPU HISTOGRAM: 1ms=0 2ms=0 3ms=1 4ms=1 5ms=17 6ms=45 7ms=75 8ms=77 9ms=117 10ms=113 11ms=77 12ms=98 13ms=81 14ms=78 15ms=87 16ms=92 17ms=107 18ms=99 19ms=119 20ms=97 21ms=116 22ms=118 23ms=143 24ms=137 25ms=157 4950ms=3496
+
+Pipeline=Skia (OpenGL)
+Memory policy:
+  Max surface area: 2073600
+  Max resource usage: 99.53MB (x48)
+  Background retention: 50% (altUiHidden = true)
+  GPU Context timeout: 10
+Contexts: 1 (stopped = 0)
+CPU Caches:
+  Glyph Cache: 383.41 KB (1 entry)
+  Glyph Count: 53
+Total CPU memory usage:
+  392612 bytes, 383.41 KB (0.00 bytes is purgeable)
+GPU Caches:
+  Other:
+    Other: 31.88 KB (1 entry)
+    StencilAttachment: 32.00 KB (1 entry)
+    Buffer Object: 2.57 KB (6 entries)
+  Scratch:
+    Buffer Object: 142.03 KB (5 entries)
+    Texture: 2.02 MB (9 entries)
+    RenderTarget: 5.68 MB (47 entries)
+  Image:
+    Texture: 13.65 MB (93 entries)
+Total GPU memory usage:
+  22598544 bytes, 21.55 MB (2.72 MB is purgeable)
+Pipeline Cache: inactive
+GraphicBufferAllocator buffers:
+            Handle |         Size |     W (Stride) x H | Layers |   Format |      Usage | Requestor
+    0x79b237212370 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b237214600 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b237222590 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b237223780 |      unknown | 1080 (   0) x 1080 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237223c50 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237227a00 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b2372283a0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b2372285d0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237229c90 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237229d00 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b23722a400 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b23722ada0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b23722beb0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b23722cc40 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237231be0 |      unknown | 1080 (   0) x 1080 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237232580 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+    0x79b237240120 |      unknown | 1080 (   0) x 1080 |      1 |        1 | 0x     100 | AHardwareBuffer pid [11264]
+Total allocated by GraphicBufferAllocator (estimate): 0.00 KB
+Imported gralloc buffers:
++ name:AHardwareBuffer pid [11264], id:654, size:4566.56KiB, w/h:1080x1080, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:644, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:643, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:642, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:641, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:640, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:631, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:622, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: false
++ name:AHardwareBuffer pid [11264], id:630, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:625, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:628, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:620, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:621, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: false
++ name:AHardwareBuffer pid [11264], id:636, size:4566.56KiB, w/h:1080x1080, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:624, size:4566.56KiB, w/h:1080x1080, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:629, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [11264], id:627, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
+Total imported by gralloc: 21660.56KiB
+
+Profile data in ms:
+
+	jp.noppy.lumamusic/jp.noppy.lumamusic.AurioActivity/android.view.ViewRootImpl@2cbad37 (visibility=0)
+View hierarchy:
+
+  jp.noppy.lumamusic/jp.noppy.lumamusic.AurioActivity/android.view.ViewRootImpl@2cbad37
+  13 views, 24.14 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 13
+Total RenderNode     : 24.14 kB (used) / 48.21 kB (capacity)

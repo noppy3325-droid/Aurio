@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -254,12 +255,18 @@ private fun MediaItem.presentation() = MiniTrack(
 
 @Composable
 private fun MiniTrackRow(track: MiniTrack, modifier: Modifier, compact: Float, artworkAnchor: Modifier) {
+    val reduceMotion = LocalReducedMotion.current
+    val titleStyle = MaterialTheme.typography.titleSmall
+    val artistStyle = (if (compact >= .7f) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall)
+        .copy(color = LocalContentColor.current.copy(alpha = .84f))
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Artwork(track.artwork, track.title, artworkAnchor.size(lerp(42.dp, 30.dp, compact)), 10)
         Spacer(Modifier.width(lerp(12.dp, 6.dp, compact)))
         Column(Modifier.weight(1f)) {
-            TrackText(track.title, style = MaterialTheme.typography.titleSmall)
-            if (compact < LumaDock.MiniArtistHideAt && track.artist.isNotBlank()) TrackText(track.artist, style = MaterialTheme.typography.bodySmall)
+            if (reduceMotion) TrackText(track.title, style = titleStyle) else MarqueeText(track.title, style = titleStyle)
+            if (track.artist.isNotBlank()) {
+                if (reduceMotion) TrackText(track.artist, style = artistStyle) else MarqueeText(track.artist, style = artistStyle)
+            }
         }
     }
 }

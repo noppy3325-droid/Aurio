@@ -67,7 +67,7 @@ internal fun ListeningRecordsScreen(
         }
         Row(Modifier.padding(horizontal = 24.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RecordsTab.entries.forEach { option ->
-                FilterChip(selected = tab == option, onClick = { onTab(option) }, label = { Text(stringResource(option.label)) }, shape = LumaShapes.Pill)
+                AurioChip(stringResource(option.label), tab == option) { onTab(option) }
             }
         }
         LazyColumn(
@@ -98,8 +98,8 @@ internal fun ListeningRecordsScreen(
                         Column(Modifier.padding(top = 8.dp)) {
                             Text(stringResource(R.string.records_leaderboard), style = MaterialTheme.typography.titleLarge)
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(!sortByTime, { sortByTime = false }, label = { Text(stringResource(R.string.records_order_play_count)) }, shape = LumaShapes.Pill)
-                                FilterChip(sortByTime, { sortByTime = true }, label = { Text(stringResource(R.string.records_order_play_time)) }, shape = LumaShapes.Pill)
+                                AurioChip(stringResource(R.string.records_order_play_count), !sortByTime) { sortByTime = false }
+                                AurioChip(stringResource(R.string.records_order_play_time), sortByTime) { sortByTime = true }
                             }
                         }
                     }
@@ -118,13 +118,14 @@ internal fun ListeningRecordsScreen(
             }
         }
     }
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text(stringResource(R.string.records_clear_title)) },
-        text = { Text(stringResource(R.string.records_clear_warning)) },
-        confirmButton = { TextButton({ vm.clearHistory(); confirmClear = false }) { Text(stringResource(R.string.records_clear)) } },
-        dismissButton = { TextButton({ confirmClear = false }) { Text(stringResource(R.string.records_cancel)) } },
-    )
+    if (confirmClear) CraftedDialog(
+        title = stringResource(R.string.records_clear_title),
+        onDismiss = { confirmClear = false },
+        confirmLabel = stringResource(R.string.records_clear),
+        onConfirm = { vm.clearHistory(); confirmClear = false },
+        dismissLabel = stringResource(R.string.records_cancel),
+        destructive = true,
+    ) { Text(stringResource(R.string.records_clear_warning)) }
 }
 
 @Composable

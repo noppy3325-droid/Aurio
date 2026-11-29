@@ -3,6 +3,7 @@ package jp.noppy.lumamusic.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VinylMotionTest {
@@ -33,7 +34,7 @@ class VinylMotionTest {
         val loaded = skipping.show(VinylRecord("c", "cover C"), animate = true)
         assertSame(initial.current, loaded.outgoing)
         assertEquals(VinylRecord("c", "cover C"), loaded.current)
-        val finished = loaded.finish()
+        val finished = loaded.finish(loaded.generation)
         assertNull(finished.outgoing)
         assertSame(loaded.current, finished.current)
     }
@@ -47,5 +48,32 @@ class VinylMotionTest {
         val empty = replacement.show(VinylRecord(null, "placeholder"), animate = true)
         assertNull(empty.outgoing)
         assertNull(empty.show(initial.current, animate = true).outgoing)
+    }
+
+    @Test fun identicalMediaIdsCanRepresentDifferentQueueItems() {
+        val original = VinylRecord("same-uri", "cover", transition = 4)
+        val secondCopy = original.copy(transition = 5)
+        val swapping = VinylExchange(original).show(secondCopy, animate = true)
+        assertSame(original, swapping.outgoing)
+        assertSame(secondCopy, swapping.current)
+    }
+
+    @Test fun anOldCompletionCannotSettleANewerExchange() {
+        val initial = VinylExchange(VinylRecord("a", "cover A"))
+        val first = initial.show(VinylRecord("b", "cover B"), animate = true)
+        val hidden = first.show(VinylRecord("c", "cover C"), animate = false)
+        val second = hidden.show(VinylRecord("d", "cover D"), animate = true)
+        assertTrue(second.generation > first.generation)
+        assertSame(second, second.finish(first.generation))
+        assertSame(hidden.current, second.outgoing)
+        assertNull(second.finish(second.generation).outgoing)
+    }
+
+    @Test fun tonearmLiftsBeforeTheSweepAndLowersAfterIt() {
+        assertEquals(0f, tonearmSweep(.12f), .001f)
+        assertTrue(tonearmLift(.12f) > .5f)
+        assertEquals(1f, tonearmSweep(.80f), .001f)
+        assertTrue(tonearmLift(.80f) > .5f)
+        assertEquals(0f, tonearmLift(1f), .001f)
     }
 }

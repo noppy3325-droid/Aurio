@@ -105,22 +105,7 @@ internal fun <T> ChoiceChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         choices.forEach { choice ->
-            val chosen = choice == selected
-            val scheme = MaterialTheme.colorScheme
-            Box(
-                Modifier.heightIn(min = 48.dp)
-                    .selectable(chosen, onClick = { onSelect(choice) }, role = Role.Tab),
-                contentAlignment = Alignment.Center,
-            ) {
-                TrackText(
-                    stringResource(label(choice)),
-                    Modifier.clip(LumaShapes.Pill)
-                        .background(scheme.onSurface.copy(alpha = if (chosen) .1f else .035f))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    MaterialTheme.typography.labelLarge.copy(fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium),
-                    if (chosen) scheme.onSurface else scheme.onSurfaceVariant,
-                )
-            }
+            AurioChip(stringResource(label(choice)), choice == selected) { onSelect(choice) }
         }
     }
 }
@@ -411,15 +396,19 @@ internal fun LibraryScreen(
             }
         }
     }
-    if (createPlaylist) AlertDialog(
-        onDismissRequest = { createPlaylist = false },
-        title = { Text(stringResource(R.string.library_new_playlist)) },
-        text = { OutlinedTextField(playlistName, { playlistName = it }, label = { Text(stringResource(R.string.library_name)) }, singleLine = true) },
-        confirmButton = {
-            TextButton({ vm.action { vm.library.createPlaylist(playlistName) }; createPlaylist = false; playlistName = "" }, enabled = playlistName.isNotBlank()) { Text(stringResource(R.string.library_create)) }
+    if (createPlaylist) CraftedDialog(
+        title = stringResource(R.string.library_new_playlist),
+        onDismiss = { createPlaylist = false },
+        confirmLabel = stringResource(R.string.library_create),
+        onConfirm = {
+            val name = playlistName
+            vm.action { vm.library.createPlaylist(name) }
+            createPlaylist = false
+            playlistName = ""
         },
-        dismissButton = { TextButton({ createPlaylist = false }) { Text(stringResource(R.string.common_cancel)) } },
-    )
+        dismissLabel = stringResource(R.string.common_cancel),
+        confirmEnabled = playlistName.isNotBlank(),
+    ) { PlaylistNameField(playlistName) { playlistName = it } }
 }
 
 @Composable
@@ -459,7 +448,7 @@ internal fun GroupRow(
             Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.weight(1f)) {
-            TrackText(title)
+            TrackText(title, style = MaterialTheme.typography.titleMedium)
             subtitle?.let { TrackText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -554,13 +543,16 @@ internal fun TrackRow(
                         modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(6.dp))
                 }
-                TrackText(track.title, modifier = Modifier.weight(1f), color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                TrackText(
+                    track.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                )
             }
             TrackText(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites), tint = Rose, modifier = Modifier.size(14.dp))
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions)) }
+            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(if (favorite) stringResource(R.string.library_unfavorite) else stringResource(R.string.library_favorite)) },
@@ -585,38 +577,31 @@ internal fun TrackRow(
             }
         }
     }
-    if (addTo) AlertDialog(
-        onDismissRequest = { addTo = false },
-        title = { Text(stringResource(R.string.library_add_to_playlist)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton({ addTo = false; creatingPlaylist = true }) {
-                    Icon(Icons.Rounded.Add, null)
-                    Text(stringResource(R.string.library_new_playlist))
-                }
-                playlists.forEach { list ->
-                    TextButton({
-                        vm.addToPlaylist(track, list)
-                        addTo = false
-                    }) { TrackText(list.name) }
-                }
+    if (addTo) CraftedSheet(stringResource(R.string.library_add_to_playlist), onDismiss = { addTo = false }) {
+        CraftedGroup {
+            CraftedRow(stringResource(R.string.library_new_playlist), icon = Icons.Rounded.Add, onClick = {
+                addTo = false
+                creatingPlaylist = true
+            })
+            playlists.forEach { list ->
+                CraftedDivider()
+                CraftedRow(list.name, onClick = { vm.addToPlaylist(track, list); addTo = false })
             }
+        }
+        CraftedButton(stringResource(R.string.common_close), onClick = { addTo = false })
+    }
+    if (creatingPlaylist) CraftedDialog(
+        title = stringResource(R.string.library_new_playlist),
+        onDismiss = { creatingPlaylist = false; newPlaylist = "" },
+        confirmLabel = stringResource(R.string.library_create_and_add),
+        onConfirm = {
+            vm.createPlaylistWithTrack(newPlaylist, track)
+            creatingPlaylist = false
+            newPlaylist = ""
         },
-        confirmButton = { TextButton({ addTo = false }) { Text(stringResource(R.string.common_close)) } },
-    )
-    if (creatingPlaylist) AlertDialog(
-        onDismissRequest = { creatingPlaylist = false; newPlaylist = "" },
-        title = { Text(stringResource(R.string.library_new_playlist)) },
-        text = { OutlinedTextField(newPlaylist, { newPlaylist = it }, label = { Text(stringResource(R.string.library_name)) }, singleLine = true) },
-        confirmButton = {
-            TextButton({
-                vm.createPlaylistWithTrack(newPlaylist, track)
-                creatingPlaylist = false
-                newPlaylist = ""
-            }, enabled = newPlaylist.isNotBlank()) { Text(stringResource(R.string.library_create_and_add)) }
-        },
-        dismissButton = { TextButton({ creatingPlaylist = false; newPlaylist = "" }) { Text(stringResource(R.string.common_cancel)) } },
-    )
+        dismissLabel = stringResource(R.string.common_cancel),
+        confirmEnabled = newPlaylist.isNotBlank(),
+    ) { PlaylistNameField(newPlaylist) { newPlaylist = it } }
 }
 
 @Composable private fun PlaylistHeader(vm: LumaViewModel, playlist: MusicPlaylist, onDeleted: () -> Unit) {
@@ -625,9 +610,49 @@ internal fun TrackRow(
         if (uri != null) vm.action { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.library.dao.playlist(playlist.copy(cover = uri.toString())) }
     }
     var rename by remember { mutableStateOf(false) }
+    var delete by rememberSaveable { mutableStateOf(false) }
     var name by remember(playlist.name) { mutableStateOf(playlist.name) }
     playlist.cover?.let { Artwork(it, playlist.name, Modifier.padding(top = 12.dp).size(100.dp)) }
-    Row { TextButton({ rename = true }) { Text(stringResource(R.string.library_rename)) }; TextButton({ coverPicker.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.library_cover)) }; TextButton({ vm.action { vm.library.dao.clearPlaylist(playlist.id); vm.library.dao.deletePlaylist(playlist.id) }; onDeleted() }) { Text(stringResource(R.string.library_delete)) } }
-    if (rename) AlertDialog(onDismissRequest = { rename = false }, title = { Text(stringResource(R.string.library_playlist_name)) }, text = { OutlinedTextField(name, { name = it }) }, confirmButton = { TextButton({ vm.action { vm.library.dao.playlist(playlist.copy(name = name.trim())) }; rename = false }, enabled = name.isNotBlank()) { Text(stringResource(R.string.library_save)) } })
+    FlowRow {
+        TextButton({ rename = true }) { Text(stringResource(R.string.library_rename)) }
+        TextButton({ coverPicker.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.library_cover)) }
+        TextButton({ delete = true }) { Text(stringResource(R.string.library_delete), color = MaterialTheme.colorScheme.error) }
+    }
+    if (delete) CraftedDialog(
+        title = stringResource(R.string.library_delete_playlist_title),
+        onDismiss = { delete = false },
+        confirmLabel = stringResource(R.string.library_delete),
+        onConfirm = {
+            delete = false
+            vm.action {
+                vm.library.dao.clearPlaylist(playlist.id)
+                vm.library.dao.deletePlaylist(playlist.id)
+                onDeleted()
+            }
+        },
+        dismissLabel = stringResource(R.string.common_cancel),
+        destructive = true,
+    ) { Text(stringResource(R.string.library_delete_playlist_detail, playlist.name)) }
+    if (rename) CraftedDialog(
+        title = stringResource(R.string.library_playlist_name),
+        onDismiss = { rename = false },
+        confirmLabel = stringResource(R.string.library_save),
+        onConfirm = {
+            val renamed = playlist.copy(name = name.trim())
+            vm.action { vm.library.dao.playlist(renamed) }
+            rename = false
+        },
+        dismissLabel = stringResource(R.string.common_cancel),
+        confirmEnabled = name.isNotBlank(),
+    ) { PlaylistNameField(name) { name = it } }
+}
+
+@Composable
+private fun PlaylistNameField(name: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        name, onChange, Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.library_name)) },
+        singleLine = true, shape = LumaShapes.Search,
+    )
 }
 

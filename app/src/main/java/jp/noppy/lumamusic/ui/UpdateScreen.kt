@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -118,9 +117,9 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        PageHeading(stringResource(R.string.update_title), close)
+        CraftedPageHeader(stringResource(R.string.update_title), close, stringResource(R.string.library_back_to_list))
         Column(Modifier.padding(horizontal = LumaSpacing.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsGroup {
+            UpdateCard {
                 Text(stringResource(R.string.update_current, updates.currentVersion), style = MaterialTheme.typography.titleMedium)
                 val unknown = stringResource(R.string.update_not_checked)
                 Text(stringResource(R.string.update_latest, state.latestVersion ?: unknown))
@@ -137,7 +136,7 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                 }
             }
 
-            if (candidate != null || showInstall) SettingsGroup {
+            if (candidate != null || showInstall) UpdateCard {
                 if (candidate != null) {
                     val size = Formatter.formatFileSize(context, candidate.size)
                     Text(stringResource(R.string.update_notification_title, candidate.versionName), style = MaterialTheme.typography.titleLarge)
@@ -244,9 +243,10 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                 }
             }
 
-            SettingsGroup {
-                UpdateToggle(stringResource(R.string.update_auto_check), state.autoCheck, updates::setAutoCheck)
-                UpdateToggle(stringResource(R.string.update_notifications), state.notifications) { enabled ->
+            CraftedGroup {
+                CraftedSwitchRow(stringResource(R.string.update_auto_check), state.autoCheck, onChange = updates::setAutoCheck)
+                CraftedDivider()
+                CraftedSwitchRow(stringResource(R.string.update_notifications), state.notifications) { enabled ->
                     updates.setNotifications(enabled)
                     if (enabled && Build.VERSION.SDK_INT >= 33 && !UpdateNotifier.allowed(context)) {
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -257,7 +257,8 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                         launchExternal(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                     }) { Text(stringResource(R.string.update_notification_settings)) }
                 }
-                UpdateToggle(stringResource(R.string.update_wifi_only), state.wifiOnly, updates::setWifiOnly)
+                CraftedDivider()
+                CraftedSwitchRow(stringResource(R.string.update_wifi_only), state.wifiOnly, onChange = updates::setWifiOnly)
             }
             TextButton({ launchExternal(Intent(Intent.ACTION_VIEW, Uri.parse(AurioReleasesUrl))) }) {
                 Text(stringResource(R.string.update_github))
@@ -266,39 +267,29 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
         }
     }
 
-    if (candidate != null && confirmMobile) AlertDialog(
-        onDismissRequest = { confirmMobile = false },
-        title = { Text(stringResource(R.string.update_mobile_title)) },
-        text = { Text(stringResource(R.string.update_mobile_explanation, Formatter.formatFileSize(context, candidate.size))) },
-        confirmButton = {
-            TextButton({ confirmMobile = false; updates.download(mobileConfirmed = true) }) {
-                Text(stringResource(R.string.update_download))
-            }
+    if (candidate != null && confirmMobile) CraftedDialog(
+        title = stringResource(R.string.update_mobile_title),
+        onDismiss = { confirmMobile = false },
+        confirmLabel = stringResource(R.string.update_download),
+        onConfirm = { confirmMobile = false; updates.download(mobileConfirmed = true) },
+        dismissLabel = stringResource(R.string.update_cancel),
+    ) { Text(stringResource(R.string.update_mobile_explanation, Formatter.formatFileSize(context, candidate.size))) }
+    if (candidate != null && confirmInstall == candidate.sha256) CraftedDialog(
+        title = stringResource(R.string.update_install_title, candidate.versionName),
+        onDismiss = { confirmInstall = null },
+        confirmLabel = stringResource(R.string.update_install),
+        onConfirm = {
+            confirmInstall = null
+            requestInstall(candidate.sha256)
         },
-        dismissButton = { TextButton({ confirmMobile = false }) { Text(stringResource(R.string.update_cancel)) } },
-    )
-    if (candidate != null && confirmInstall == candidate.sha256) AlertDialog(
-        onDismissRequest = { confirmInstall = null },
-        title = { Text(stringResource(R.string.update_install_title, candidate.versionName)) },
-        text = { Text(stringResource(R.string.update_install_explanation)) },
-        confirmButton = {
-            TextButton({
-                confirmInstall = null
-                requestInstall(candidate.sha256)
-            }) { Text(stringResource(R.string.update_install)) }
-        },
-        dismissButton = { TextButton({ confirmInstall = null }) { Text(stringResource(R.string.update_cancel)) } },
-    )
+        dismissLabel = stringResource(R.string.update_cancel),
+    ) { Text(stringResource(R.string.update_install_explanation)) }
 }
 
 @Composable
-private fun UpdateToggle(label: String, checked: Boolean, set: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = set),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, onCheckedChange = null)
+private fun UpdateCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    CraftedGroup {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 

@@ -93,20 +93,20 @@ import kotlin.math.sin
     next: () -> Boolean,
     previous: () -> Boolean,
     compact: Float,
-    surfaceOpacity: Float,
     tracks: @Composable BoxScope.() -> Unit,
 ) {
     val previousLabel = stringResource(R.string.common_previous)
     val nextLabel = stringResource(R.string.common_next)
-    val progressDescription = stringResource(R.string.dock_playback_progress)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = LocalReducedMotion.current
-    val lift by animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
+    val lift = animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
+    val materialLift = remember(lift) { { lift.value } }
     Box(modifier.fillMaxWidth()) {
-        DockChrome(Modifier.matchParentSize(), LumaDock.NavigationRadius, surfaceOpacity) { lift }
+        DockChrome(Modifier.matchParentSize(), materialLift)
         Row(
-            Modifier.fillMaxSize().padding(horizontal = lerp(10.dp, 4.dp, compact)),
+            Modifier.fillMaxSize().padding(horizontal = lerp(10.dp, 4.dp, compact))
+                .padding(bottom = if (playback.duration > 0) 5.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -120,30 +120,45 @@ import kotlin.math.sin
                     },
                 content = tracks,
             )
-            IconButton(toggle) { Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) stringResource(R.string.common_pause) else stringResource(R.string.common_play), Modifier.size(27.dp)) }
+            IconButton(toggle, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
+                    Modifier.size(27.dp),
+                )
+            }
             if (compact < LumaDock.MiniNextHideAt) {
-                IconButton({ next() }, enabled = playback.nextItem != null) { Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(27.dp)) }
+                IconButton({ next() }, modifier = Modifier.size(48.dp), enabled = playback.nextItem != null) {
+                    Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+                }
             }
         }
         if (playback.duration > 0) {
-            val fraction = (playback.position.toFloat() / playback.duration).coerceIn(0f, 1f)
-            val ink = LocalContentColor.current
-            // This straight chord stays inside the dock's 32 dp corners at both widths.
-            Canvas(
-                Modifier.align(Alignment.BottomCenter)
-                    .padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
-                    .fillMaxWidth().height(2.dp)
-                    .progressSemantics(fraction)
-                    .semantics { contentDescription = progressDescription },
-            ) {
-                val corner = CornerRadius(size.height / 2f)
-                drawRoundRect(ink.copy(alpha = .16f), cornerRadius = corner)
-                val filled = size.width * fraction
-                if (filled > 0f) {
-                    val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
-                    drawRoundRect(ink.copy(alpha = .62f), Offset(start, 0f), Size(filled, size.height), corner)
-                }
-            }
+            MiniPlayerProgress(
+                (playback.position.toFloat() / playback.duration).coerceIn(0f, 1f),
+                Modifier.align(Alignment.BottomCenter),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerProgress(fraction: Float, modifier: Modifier) {
+    val description = stringResource(R.string.dock_playback_progress)
+    val ink = LocalContentColor.current
+    // This straight chord stays inside the dock's rounded corners at both widths.
+    Canvas(
+        modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
+            .fillMaxWidth().height(2.dp)
+            .progressSemantics(fraction)
+            .semantics { contentDescription = description },
+    ) {
+        val corner = CornerRadius(size.height / 2f)
+        drawRoundRect(ink.copy(alpha = .16f), cornerRadius = corner)
+        val filled = size.width * fraction
+        if (filled > 0f) {
+            val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
+            drawRoundRect(ink.copy(alpha = .62f), Offset(start, 0f), Size(filled, size.height), corner)
         }
     }
 }
@@ -160,11 +175,8 @@ internal val LumaTabs = listOf(
 private val NavigationShadow = Shadow(radius = 14.dp, color = Color.Black.copy(alpha = .08f))
 
 @Composable
-internal fun DockChrome(modifier: Modifier, radius: Int, opacity: Float, lift: () -> Float = { 0f }) {
-    if (opacity > .01f) {
-        val layer = if (opacity >= 1f) modifier else modifier.graphicsLayer { alpha = opacity }
-        Box(layer.liquidSurface(radius, highlight = LumaDock.GlassHighlight, shadow = NavigationShadow, lensLift = lift))
-    }
+private fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
+    Box(modifier.liquidSurface(LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight, shadow = NavigationShadow, lensLift = lift))
 }
 
 private enum class LensPhase { Idle, PickedUp, Dragging, Settling }
@@ -254,7 +266,6 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Float = 0f,
-    surfaceOpacity: Float = 1f,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -291,7 +302,7 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
         modifier.widthIn(max = 416.dp).fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        DockChrome(Modifier.matchParentSize(), LumaDock.NavigationRadius, surfaceOpacity)
+        DockChrome(Modifier.matchParentSize())
         Box(
             Modifier.padding(4.dp).fillMaxWidth().onSizeChanged { measuredSize = it }
                 .dragNavigationLens(pager, motion, swipeEnabled && resumed, reduced, measuredSize,
@@ -427,7 +438,8 @@ private fun Modifier.positionNavigationLens(
     val restWidth = (start.width + (end.width - start.width) * fraction).coerceAtLeast(1f)
     val stretch = if (reduced) 1f else 1f + .041f * sin(abs(page - round(page)) * PI).toFloat() + motion.deformation
     val raised = lift().coerceIn(0f, 1f)
-    val width = (restWidth * stretch * (.95f + (.115f - .039f * compact) * raised))
+    val scale = (stretch * (.95f + (.115f - .039f * compact) * raised)).coerceAtMost(1.10f)
+    val width = (restWidth * scale)
         .roundToInt().coerceIn(1, constraints.maxWidth)
     val height = (constraints.maxHeight * (.86f + .14f * raised)).roundToInt().coerceAtLeast(1)
     val rise = (4.dp.toPx() * raised).roundToInt()

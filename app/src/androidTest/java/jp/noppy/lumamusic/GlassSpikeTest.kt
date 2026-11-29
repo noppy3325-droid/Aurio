@@ -150,6 +150,34 @@ class GlassSpikeTest {
         }
     }
 
+    @Test fun frostSuppressesTextSizedStrokesInTheLensInterior() {
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        val fixture = GlassFixture(fineLines = true)
+        val activity = launchFixture(fixture)
+        try {
+            val lens = probeBounds()
+            val source = capture("v1100-frost-source")
+            val sourceSpan = try {
+                strokeSpan(source, lens)
+            } finally {
+                source.recycle()
+            }
+            assertTrue("The fixture must show clearly visible dark strokes", sourceSpan >= 150)
+            for (preset in listOf(Preset.BLUR, Preset.FULL)) {
+                select(fixture, preset)
+                val frame = capture("v1100-frost-${preset.fileName}")
+                try {
+                    val span = strokeSpan(frame, lens)
+                    assertTrue("${preset.label} left text-sized contrast ($span of $sourceSpan)", span <= sourceSpan * .25)
+                } finally {
+                    frame.recycle()
+                }
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     private fun launchFixture(fixture: GlassFixture): AurioActivity {
         val intent = Intent(context, AurioActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -204,6 +232,18 @@ class GlassSpikeTest {
             Color.red(dark) - Color.green(dark) - Color.blue(dark)) / 3
     }
 
+    private fun strokeSpan(image: Bitmap, lens: Rect): Int {
+        var brightest = 0
+        var darkest = 255
+        for (y in lens.top + lens.height() / 4 until lens.bottom - lens.height() / 4) {
+            val pixel = image.getPixel(lens.centerX(), y)
+            val luma = (54 * Color.red(pixel) + 183 * Color.green(pixel) + 19 * Color.blue(pixel)) / 256
+            brightest = maxOf(brightest, luma)
+            darkest = minOf(darkest, luma)
+        }
+        return brightest - darkest
+    }
+
     private fun changedRatio(before: Bitmap, after: Bitmap, area: Rect): Double {
         var changed = 0
         for (y in area.top until area.bottom) {
@@ -250,7 +290,7 @@ private enum class Preset(val label: String, val fileName: String, val effects: 
     FULL("Full glass", "full-glass", GlassEffects()),
 }
 
-private class GlassFixture(private val artwork: ImageBitmap? = null) {
+private class GlassFixture(private val artwork: ImageBitmap? = null, private val fineLines: Boolean = false) {
     var preset by mutableStateOf(Preset.SOURCE)
     var dark by mutableStateOf(false)
     var quality by mutableStateOf(GlassQuality.BALANCED)
@@ -270,6 +310,15 @@ private class GlassFixture(private val artwork: ImageBitmap? = null) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         if (artwork != null) {
                             Image(artwork, null, Modifier.fillMaxWidth().height(1800.dp), contentScale = ContentScale.FillBounds)
+                        } else if (fineLines) {
+                            ComposeCanvas(Modifier.fillMaxWidth().height(1800.dp)) {
+                                val separation = 7.dp.toPx()
+                                val thickness = 2.dp.toPx()
+                                drawRect(ComposeColor(0xFFF3F3F3))
+                                for (row in 0 until (size.height / separation).toInt()) {
+                                    drawRect(ComposeColor(0xFF191919), Offset(0f, row * separation), Size(size.width, thickness))
+                                }
+                            }
                         } else {
                             ComposeCanvas(Modifier.fillMaxWidth().height(1800.dp)) {
                                 val tile = 15.dp.toPx()

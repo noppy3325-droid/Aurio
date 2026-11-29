@@ -99,6 +99,7 @@
     <string name="volume_bit_perfect">USB bit-perfect mode · Adjust volume on your audio device</string>
     <string name="volume_external">Adjust volume on your audio device</string>
     <string name="shuffle_all">Shuffle all tracks</string>
+    <string name="shuffle_hold_hint">Hold for 3 seconds to shuffle</string>
     <string name="shuffle_confirm_accessibility">Confirm playback</string>
     <string name="shuffle_confirm_title">Shuffle all tracks?</string>
     <string name="track_reorder">Hold and drag to reorder</string>
@@ -143,6 +144,8 @@
     <string name="library_rename">Rename</string>
     <string name="library_cover">Cover</string>
     <string name="library_delete">Delete</string>
+    <string name="library_delete_playlist_title">Delete playlist?</string>
+    <string name="library_delete_playlist_detail">“%1$s” will be deleted. The music files will stay on your device.</string>
     <string name="library_playlist_name">Playlist name</string>
     <string name="library_save">Save</string>
     <plurals name="library_track_count">

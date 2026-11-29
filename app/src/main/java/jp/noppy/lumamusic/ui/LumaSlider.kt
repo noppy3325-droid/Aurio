@@ -5,6 +5,9 @@ import jp.noppy.lumamusic.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -43,6 +46,11 @@ fun LumaSlider(
     val change by rememberUpdatedState(onValueChange)
     val finish by rememberUpdatedState(onFinished)
     var pressed by remember { mutableStateOf(false) }
+    val trackSize by animateDpAsState(
+        if (pressed) 5.dp else 3.dp,
+        if (LocalReducedMotion.current) snap() else tween(AurioMotion.PressMillis),
+        label = "slider pressure",
+    )
     val color = LocalContentColor.current.copy(alpha = if (enabled) .82f else .3f)
     val span = (range.endInclusive - range.start).coerceAtLeast(.001f)
     Canvas(modifier.fillMaxWidth().height(48.dp)
@@ -67,12 +75,15 @@ fun LumaSlider(
                 pressed = true
                 fun update(x: Float) { change(range.start + (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f) * span) }
                 update(down.position.x)
-                drag(down.id) { event -> update(event.position.x); event.consume() }
-                pressed = false
-                finish()
+                try {
+                    drag(down.id) { event -> update(event.position.x); event.consume() }
+                    finish()
+                } finally {
+                    pressed = false
+                }
             }
         }) {
-        val trackHeight = (if (pressed) 5.dp else 3.dp).toPx()
+        val trackHeight = trackSize.toPx()
         val top = (size.height - trackHeight) / 2
         val fraction = ((currentValue - range.start) / span).coerceIn(0f, 1f)
         drawRoundRect(color.copy(alpha = trackAlpha), Offset(0f, top), Size(size.width, trackHeight), CornerRadius(trackHeight))

@@ -50,21 +50,25 @@ internal fun PlaybackDock(
     swipeEnabled: Boolean,
     selectTab: (Int) -> Unit,
     modifier: Modifier,
-    miniPlayer: (@Composable (Modifier, Float, Float) -> Unit)?,
+    miniPlayer: (@Composable (Modifier, Float) -> Unit)?,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
     val fontScale = LocalDensity.current.fontScale
     val navHeight = maxOf(64.dp, (48 + 16 * fontScale).dp)
-    val miniHeight = 64.dp
-    val mergedHeight = 56.dp
+    val miniHeight = maxOf(64.dp, (10 + 42 * fontScale).dp)
+    val compactHeight = maxOf(56.dp, (10 + 38 * fontScale).dp)
     val gap = LumaDock.PanelGap
     // Keep the list clearance stable while the visual dock changes height.
     val reservedHeight = if (miniPlayer != null) navHeight + gap + miniHeight else navHeight
 
     BoxWithConstraints(modifier.widthIn(max = 540.dp).fillMaxWidth().height(reservedHeight)) {
         val availableWidth = maxWidth
-        val hasRoom = availableWidth >= 320.dp && fontScale <= 1.3f
+        val tabRowWidth = 48.dp * LumaTabs.size + 8.dp
+        val capsuleGap = LumaSpacing.Small
+        // Budget for artwork, its spacing, the title and artist column, and Play/Pause.
+        val compactMiniWidth = 30.dp + 6.dp + 48.dp * fontScale.coerceAtLeast(1f) + 8.dp + 48.dp
+        val hasRoom = availableWidth >= tabRowWidth + capsuleGap + compactMiniWidth && fontScale <= 1.3f
         val progress by animateFloatAsState(
             if (compact && hasRoom && miniPlayer != null) 1f else 0f,
             if (reduced) snap() else spring(dampingRatio = .92f, stiffness = Spring.StiffnessMedium),
@@ -72,35 +76,28 @@ internal fun PlaybackDock(
         )
         val amount = progress.coerceIn(0f, 1f)
         val expandedNavWidth = minOf(416.dp, availableWidth)
-        val mergedNavWidth = if (miniPlayer == null) expandedNavWidth else 200.dp
         fun phase(start: Float, end: Float): Float {
             val t = ((amount - start) / (end - start)).coerceIn(0f, 1f)
             return t * t * (3f - 2f * t)
         }
-        val resize = phase(0f, .68f)
-        val descend = phase(.36f, 1f)
-        val navWidth = lerp(expandedNavWidth, mergedNavWidth, resize)
-        val navX = lerp((availableWidth - expandedNavWidth) / 2, 0.dp, if (miniPlayer == null) 0f else resize)
-        val joined = miniPlayer != null && amount >= .98f
-        val separateChrome = if (joined) 0f else 1f
-        val rowHeight = lerp(navHeight, mergedHeight, amount)
-
-        if (joined) {
-            DockChrome(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(rowHeight), LumaDock.NavigationRadius, 1f)
-        }
+        // Close the vertical gap only after the two capsules have disjoint X bounds.
+        val resize = phase(0f, .60f)
+        val descend = phase(.60f, 1f)
+        val navWidth = lerp(expandedNavWidth, tabRowWidth, resize)
+        val navX = lerp((availableWidth - expandedNavWidth) / 2, 0.dp, resize)
+        val rowHeight = lerp(navHeight, compactHeight, amount)
+        val miniX = (tabRowWidth + capsuleGap) * resize
         miniPlayer?.invoke(
             Modifier.align(Alignment.BottomStart)
-                .offset(x = (mergedNavWidth + 2.dp) * resize, y = -(navHeight + gap) * (1f - descend))
-                .width(lerp(availableWidth, (availableWidth - mergedNavWidth - 2.dp).coerceAtLeast(1.dp), resize))
-                .height(lerp(miniHeight, mergedHeight, amount)),
+                .offset(x = miniX, y = -(navHeight + gap) * (1f - descend))
+                .width((availableWidth - miniX).coerceAtLeast(1.dp))
+                .height(lerp(miniHeight, compactHeight, amount)),
             resize,
-            separateChrome,
         )
         LumaGlassTabBar(
             pager, swipeEnabled, selectTab,
             Modifier.align(Alignment.BottomStart).offset(x = navX).width(navWidth).height(rowHeight),
             compact = resize,
-            surfaceOpacity = separateChrome,
             onLensOwnershipChanged = onLensOwnershipChanged,
         )
     }

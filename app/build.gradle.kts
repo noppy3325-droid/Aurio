@@ -6,8 +6,8 @@ android {
         applicationId = "jp.noppy.lumamusic"
         minSdk = 29
         targetSdk = 37
-        versionCode = 38
-        versionName = "1.8.1"
+        versionCode = 39
+        versionName = "1.9.0"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"noppy3325-droid/Aurio\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

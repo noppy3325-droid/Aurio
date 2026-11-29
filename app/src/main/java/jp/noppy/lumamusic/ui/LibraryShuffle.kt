@@ -18,11 +18,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -74,14 +71,21 @@ private const val ShuffleHoldMs = 3_000L
 internal class LibraryShuffleState {
     var anchor by mutableStateOf<Offset?>(null)
     var tracks by mutableStateOf<List<Track>>(emptyList(), referentialEqualityPolicy())
+    var holding by mutableStateOf(false)
 }
 
 @Composable
-internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifier, onShuffle: () -> Unit) {
+internal fun LibraryShuffleButton(
+    enabled: Boolean,
+    onHoldingChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onShuffle: () -> Unit,
+) {
     val reduced = LocalReducedMotion.current
     val window = LocalWindowInfo.current
     val haptics = LocalHapticFeedback.current
     val latestShuffle by rememberUpdatedState(onShuffle)
+    val latestHoldingChanged by rememberUpdatedState(onHoldingChanged)
     var heldSince by remember { mutableStateOf<Long?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var focused by remember { mutableStateOf(false) }
@@ -109,6 +113,7 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
             val slop = viewConfiguration.touchSlop
             down.consume()
             heldSince = down.uptimeMillis
+            latestHoldingChanged(true)
             try {
                 val remaining = (down.uptimeMillis + ShuffleHoldMs - SystemClock.uptimeMillis()).coerceAtLeast(1L)
                 val interrupted = withTimeoutOrNull(remaining) {
@@ -129,6 +134,7 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
                 }
             } finally {
                 heldSince = null
+                latestHoldingChanged(false)
             }
         }
     } else Modifier
@@ -185,14 +191,13 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
         }
     }
 
-    if (enabled && confirming) AlertDialog(
-        onDismissRequest = { confirming = false },
-        title = { Text(stringResource(R.string.shuffle_confirm_title)) },
-        confirmButton = {
-            TextButton({ confirming = false; latestShuffle() }) { Text(stringResource(R.string.common_play)) }
-        },
-        dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.common_cancel)) } },
-    )
+    if (enabled && confirming) CraftedDialog(
+        title = stringResource(R.string.shuffle_confirm_title),
+        onDismiss = { confirming = false },
+        confirmLabel = stringResource(R.string.common_play),
+        onConfirm = { confirming = false; latestShuffle() },
+        dismissLabel = stringResource(R.string.common_cancel),
+    ) {}
 }
 
 @Composable

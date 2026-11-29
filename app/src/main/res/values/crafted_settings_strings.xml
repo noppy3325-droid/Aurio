@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crafted_general_settings">一般</string>
+    <string name="crafted_color_scheme">外観</string>
+    <string name="crafted_app_information">アプリ情報</string>
+    <string name="crafted_update_available">新着</string>
+    <string name="crafted_update_up_to_date">最新</string>
+    <string name="crafted_show_details">詳細を表示</string>
+    <string name="crafted_hide_details">詳細を閉じる</string>
+    <string name="crafted_timer_off">オフ</string>
+    <string name="crafted_timer_custom">時間を指定</string>
+    <string name="crafted_timer_wheel">分数を選ぶ</string>
+    <string name="crafted_timer_numeric">分数を入力</string>
+    <string name="crafted_timer_minutes_label">分数</string>
+    <string name="crafted_timer_invalid">%1$d〜%2$d分の整数を入力してください。</string>
+</resources>

@@ -1,6 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -75,7 +79,7 @@ internal fun PlayerScreen(
                         val compactDetailsHeight = maxHeight * if (maxHeight < 570.dp) .78f else .72f
                         val chrome = Modifier.graphicsLayer {
                             val progress = sheet.progress
-                            alpha = ((progress - .22f) / .78f).coerceIn(0f, 1f)
+                            alpha = ((progress - PlayerControlHandoff) / (1f - PlayerControlHandoff)).coerceIn(0f, 1f)
                             translationY = (1f - progress) * 86.dp.toPx()
                         }
                         val panelContent: @Composable (Modifier) -> Unit = { modifier ->
@@ -97,8 +101,8 @@ internal fun PlayerScreen(
                                     if (album.isNotEmpty()) {
                                         TrackText(
                                             album,
-                                            Modifier.background(playerColors.surface.copy(alpha = .80f), CircleShape)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            Modifier.widthIn(max = 248.dp).liquidSurface(radius = 50)
+                                                .padding(horizontal = 12.dp, vertical = 5.dp),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = Color.White,
                                         )
@@ -240,11 +244,11 @@ internal fun PlayerGlassButton(
     tint: Color = Color.White,
     iconSize: Dp = 22.dp,
 ) {
-    IconButton(action, modifier = Modifier.size(48.dp), enabled = enabled) {
+    val interactionSource = remember { MutableInteractionSource() }
+    IconButton(action, modifier = Modifier.size(48.dp), enabled = enabled, interactionSource = interactionSource) {
         Box(
-            Modifier.size(36.dp).liquidSurface(radius = 18)
-                .background(Color.Black.copy(alpha = if (active) .30f else .20f), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = if (active) .38f else .23f), CircleShape),
+            Modifier.size(38.dp).aurioPressScale(interactionSource).liquidSurface(radius = 50)
+                .border(1.dp, Color.White.copy(alpha = if (active) .28f else .12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) tint else tint.copy(alpha = .38f))
@@ -330,8 +334,21 @@ fun PlaybackButtons(vm: LumaViewModel, playback: PlaybackUi, compact: Boolean = 
             IconButton({ vm.playback.previousItem() }, enabled = playback.previousIndex != null) {
                 Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), Modifier.size(34.dp))
             }
-            IconButton(vm.playback::toggle, Modifier.size(if (compact) 56.dp else 64.dp)) {
-                Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) stringResource(R.string.player_pause) else stringResource(R.string.player_play), Modifier.size(if (compact) 42.dp else 50.dp))
+            val label = stringResource(if (playback.playing) R.string.player_pause else R.string.player_play)
+            val interactionSource = remember { MutableInteractionSource() }
+            IconButton(
+                vm.playback::toggle,
+                Modifier.size(if (compact) 56.dp else 64.dp).semantics { contentDescription = label },
+                interactionSource = interactionSource,
+            ) {
+                val iconModifier = Modifier.size(if (compact) 42.dp else 50.dp).aurioPressScale(interactionSource)
+                if (LocalReducedMotion.current) {
+                    Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, iconModifier)
+                } else {
+                    Crossfade(playback.playing, modifier = iconModifier, animationSpec = tween(AurioMotion.ControlMillis), label = "playback action") { playing ->
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.fillMaxSize())
+                    }
+                }
             }
             IconButton({ vm.playback.next() }, enabled = playback.nextIndex != null) {
                 Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(34.dp))
@@ -400,7 +417,22 @@ private fun PlaybackModeButton(
             itemsIndexed(lines) { index, line -> Text(line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = if (current == index || line.timeMs == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(.35f), modifier = Modifier.fillMaxWidth().clickable(enabled = line.timeMs != null) { line.timeMs?.let(vm.playback::seek) }) }
         }
     }
-    if (edit) AlertDialog(onDismissRequest = { edit = false }, title = { Text(stringResource(R.string.player_lyrics_lrc)) }, text = { OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().height(300.dp), placeholder = { Text(stringResource(R.string.player_lyrics_example)) }) }, confirmButton = { TextButton({ track?.let { selected -> vm.action { vm.library.saveLyrics(selected.uri, draft) } }; text = draft; edit = false }) { Text(stringResource(R.string.player_lyrics_save)) } }, dismissButton = { TextButton({ edit = false }) { Text(stringResource(R.string.player_lyrics_cancel)) } })
+    if (edit) CraftedDialog(
+        title = stringResource(R.string.player_lyrics_lrc),
+        onDismiss = { edit = false },
+        confirmLabel = stringResource(R.string.player_lyrics_save),
+        onConfirm = {
+            track?.let { selected -> vm.action { vm.library.saveLyrics(selected.uri, draft) } }
+            text = draft
+            edit = false
+        },
+        dismissLabel = stringResource(R.string.player_lyrics_cancel),
+    ) {
+        OutlinedTextField(
+            draft, { draft = it }, Modifier.fillMaxWidth().heightIn(min = 144.dp, max = 300.dp),
+            shape = LumaShapes.Search, placeholder = { Text(stringResource(R.string.player_lyrics_example)) },
+        )
+    }
 }
 
 @Composable internal fun QueuePanel(vm: LumaViewModel, playback: PlaybackUi, modifier: Modifier = Modifier) {

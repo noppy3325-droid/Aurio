@@ -35,7 +35,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -207,6 +209,7 @@ import kotlin.math.roundToInt
                     standby.active -> VinylStandbyScreen(
                         vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite },
                         prefs, standby, { showOutput = true }, openSound, output.bitPerfectVolumeRestricted,
+                        coveredBySheet = showOutput || showSleepTimer,
                     )
                     showSettings -> Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                         SettingsScreen(vm, prefs, folders, { picker.launch(null) }, { showOutput = true }, openSound,
@@ -217,7 +220,6 @@ import kotlin.math.roundToInt
                         val bottomContentPadding = with(LocalDensity.current) { dockHeightPx.toDp() } + LumaDock.ListClearance
                         val backgroundSemantics = if (playerVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
                         LiquidBackdropHost(Modifier.fillMaxSize().imePadding().then(backgroundSemantics), capture = !playerCoversBars, content = {
-                            Box(Modifier.matchParentSize().background(scheme.background))
                             HorizontalPager(
                                 state = pager,
                                 modifier = Modifier.fillMaxSize().nestedScroll(dockScroll)
@@ -253,9 +255,9 @@ import kotlin.math.roundToInt
                         }, overlay = {
                             val dockInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                                 .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
-                            val miniPlayer: (@Composable (Modifier, Float, Float) -> Unit)? =
-                                if (hasMiniPlayer) ({ dockModifier, compact, opacity ->
-                                    MiniPlayerRoute(vm, selected, sheet, dockModifier, compact, opacity)
+                            val miniPlayer: (@Composable (Modifier, Float) -> Unit)? =
+                                if (hasMiniPlayer) ({ dockModifier, compact ->
+                                    MiniPlayerRoute(vm, selected, sheet, dockModifier, compact)
                                 }) else null
                             PlaybackDock(
                                 pager, dockScroll.compact, canSwipeTabs, ::selectTab,
@@ -277,6 +279,7 @@ import kotlin.math.roundToInt
                             if (libraryVisible && canSwipeTabs && anchor != null) {
                                 LibraryShuffleButton(
                                     enabled = playback.connected && libraryShuffle.tracks.isNotEmpty(),
+                                    onHoldingChanged = { libraryShuffle.holding = it },
                                     modifier = Modifier.absoluteOffset {
                                         val radius = LibraryShuffleTouchSize.toPx() / 2f
                                         IntOffset((anchor.x - radius).roundToInt(), (anchor.y - radius).roundToInt())
@@ -304,12 +307,16 @@ import kotlin.math.roundToInt
                     }
                 }
                 val browsing = !showSound && !showSettings && !showUpdate && !standby.active && !playerVisible
-                val feedbackPosition = Modifier.align(Alignment.BottomCenter).imePadding()
-                SnackbarHost(
-                    snackbar,
-                    if (browsing) feedbackPosition.padding(bottom = with(LocalDensity.current) { dockHeightPx.toDp() })
-                    else feedbackPosition.navigationBarsPadding().padding(bottom = 12.dp),
-                )
+                val feedbackAnchor = Modifier.align(Alignment.BottomCenter).imePadding()
+                val feedbackPosition = if (browsing) {
+                    feedbackAnchor.padding(bottom = with(LocalDensity.current) { dockHeightPx.toDp() })
+                } else feedbackAnchor.navigationBarsPadding().padding(bottom = 12.dp)
+                if (browsing && libraryShuffle.holding) {
+                    Snackbar(feedbackPosition.padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }) {
+                        Text(stringResource(R.string.shuffle_hold_hint))
+                    }
+                } else SnackbarHost(snackbar, feedbackPosition)
                 if (showOutput) {
                     LaunchedEffect(Unit) { vm.refreshOutputs() }
                     AudioOutputPanel(output, selected, playback.playing, vm::selectOutput) { showOutput = false }
@@ -318,7 +325,15 @@ import kotlin.math.roundToInt
                 val error = message ?: playback.error ?: scan.message.takeIf { !scan.running }
                 if (error != null) {
                     var dismissed by remember(error) { mutableStateOf(false) }
-                    if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true; vm.dismissMessage() }, title = { Text(stringResource(R.string.common_confirm)) }, text = { Text(error, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton({ dismissed = true; vm.dismissMessage() }) { Text(stringResource(R.string.common_close)) } })
+                    if (!dismissed) {
+                        val dismiss = { dismissed = true; vm.dismissMessage() }
+                        CraftedDialog(
+                            title = stringResource(R.string.common_confirm),
+                            onDismiss = dismiss,
+                            confirmLabel = stringResource(R.string.common_close),
+                            onConfirm = dismiss,
+                        ) { Text(error) }
+                    }
                 }
             }
         }
@@ -331,7 +346,6 @@ import kotlin.math.roundToInt
     sheet: PlayerSheetState,
     modifier: Modifier,
     compact: Float,
-    surfaceOpacity: Float,
 ) {
     val playback by vm.playback.state.collectAsStateWithLifecycle()
     val currentTrack = track?.takeIf { it.uri == playback.mediaId }
@@ -357,7 +371,6 @@ import kotlin.math.roundToInt
         next = { vm.playback.next() },
         previous = { vm.playback.previousItem() },
         compact = compact,
-        surfaceOpacity = surfaceOpacity,
     ) {
         MiniPlayerTracks(display, motion, reduced, compact) { sheet.miniArtworkBounds = it }
     }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.palette.graphics.Palette
 import coil3.BitmapImage
 import coil3.ImageLoader
@@ -62,10 +65,8 @@ import coil3.request.allowHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -101,12 +102,6 @@ internal fun rememberPlayerArtwork(artwork: String?): PlayerArtworkScene? {
     LaunchedEffect(context, artwork) {
         if (artwork == null) return@LaunchedEffect
         coroutineScope {
-            // A slow decode briefly holds the complete outgoing scene. After this grace
-            // period retire it until a complete replacement can be shown.
-            val placeholder = launch {
-                delay(220)
-                ready = PlayerArtworkScene.Default
-            }
             val loader = context.imageLoader
             val scene = withContext(Dispatchers.IO) {
                 try {
@@ -128,7 +123,6 @@ internal fun rememberPlayerArtwork(artwork: String?): PlayerArtworkScene? {
                     PlayerArtworkScene.Default
                 }
             }
-            placeholder.cancel()
             ready = scene
         }
     }
@@ -269,7 +263,7 @@ internal fun PlayerArtworkTransition(
                 if (!reducedMotion) {
                     fade.snapTo(0f)
                     incoming = next
-                    fade.animateTo(1f, tween(260))
+                    fade.animateTo(1f, tween(AurioMotion.ArtworkMillis))
                 }
                 shown = next
                 incoming = null
@@ -316,6 +310,12 @@ private fun PlayerArtworkSceneLayer(
     val statusShade = remember(scene.ambient, top) { playerHeaderShade(scene.ambient.headerSamples, top) }
     val heroAlpha = if (alternatePanel) .06f else 1f
     val overlap = 96.dp
+    val cropAlignment = remember(sheet, wide) {
+        if (wide) Alignment.Center else object : Alignment {
+            override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection) =
+                BiasAlignment(horizontalBias = 0f, verticalBias = -sheet.progress).align(size, space, layoutDirection)
+        }
+    }
     fun controlsTop(height: Float, bottomInset: Int): Float {
         val details = detailsHeight().takeIf { it > 0 }?.toFloat() ?: height * .42f
         return (height - bottomInset - details).coerceAtLeast(0f)
@@ -333,7 +333,7 @@ private fun PlayerArtworkSceneLayer(
                 }
                 val end = playerArtworkBounds(width, height,
                     controlsTop(height, safeDrawing.getBottom(this)), overlap.toPx(), wide)
-                interpolateBounds(start, end, sheet.progress)
+                playerArtworkTransitionBounds(start, end, sheet.progress, wide)
             }.graphicsLayer {
                 clip = true
                 shape = RoundedCornerShape((10f * (1f - sheet.progress)).dp)
@@ -385,7 +385,7 @@ private fun PlayerArtworkSceneLayer(
             if (hero != null) {
                 Image(
                     hero, title?.let { stringResource(R.string.track_artwork_description, it) }, Modifier.fillMaxSize(),
-                    alignment = if (wide) Alignment.Center else Alignment.TopCenter,
+                    alignment = cropAlignment,
                     contentScale = ContentScale.Crop,
                     alpha = heroAlpha,
                 )

@@ -47,6 +47,7 @@ data class PlaybackUi(
     val canRepeat: Boolean = false,
     val canSeek: Boolean = false,
     val canEndCurrentTrack: Boolean = false,
+    val mediaItemTransition: Long = 0,
 )
 
 class PlaybackController(private val context: Context, scope: CoroutineScope) {
@@ -58,6 +59,7 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
     private var controller: MediaController? = null
     private var closed = false
     private var lastQuickShuffleAt: Long? = null
+    private var mediaItemTransition = 0L
     private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
         .setListener(object : MediaController.Listener {
             override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
@@ -70,6 +72,14 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
         })
         .buildAsync()
     private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem == null || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+            val previous = mutable.value
+            val sameEntry = mediaItem.mediaId == previous.mediaId &&
+                controller?.currentMediaItemIndex == previous.index
+            if (!sameEntry || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) mediaItemTransition++
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             update(refreshQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED))
         }
@@ -144,6 +154,7 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
             canSeek = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) &&
                 player.isCurrentMediaItemSeekable && player.duration > 0,
             canEndCurrentTrack = media != null && player.playbackState != Player.STATE_ENDED,
+            mediaItemTransition = mediaItemTransition,
         )
     }
 

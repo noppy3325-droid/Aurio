@@ -99,6 +99,7 @@
     <string name="volume_bit_perfect">USBビットパーフェクト設定中 · 音量は出力機器で調整</string>
     <string name="volume_external">この出力の音量は出力機器で調整</string>
     <string name="shuffle_all">全曲シャッフル</string>
+    <string name="shuffle_hold_hint">3秒間押し続けてシャッフルを開始</string>
     <string name="shuffle_confirm_accessibility">再生を確認</string>
     <string name="shuffle_confirm_title">全曲をシャッフルしますか？</string>
     <string name="track_reorder">長押ししてドラッグで並べ替え</string>
@@ -143,6 +144,8 @@
     <string name="library_rename">名前を変更</string>
     <string name="library_cover">カバー</string>
     <string name="library_delete">削除</string>
+    <string name="library_delete_playlist_title">プレイリストを削除</string>
+    <string name="library_delete_playlist_detail">「%1$s」を削除します。曲のファイルは端末に残ります。</string>
     <string name="library_playlist_name">プレイリスト名</string>
     <string name="library_save">保存</string>
     <plurals name="library_track_count">

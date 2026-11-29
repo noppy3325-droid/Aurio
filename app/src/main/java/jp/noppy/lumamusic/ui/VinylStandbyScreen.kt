@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ internal fun VinylStandbyScreen(
     output: () -> Unit,
     sound: () -> Unit,
     bitPerfect: Boolean,
+    coveredBySheet: Boolean = false,
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
@@ -92,31 +94,37 @@ internal fun VinylStandbyScreen(
                 content = { StandbyArtworkBackground(artwork, base) },
                 overlay = {
                     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        val leftWeight = if (maxWidth < 570.dp) .42f else .49f
-                        val gap = if (maxWidth < 570.dp) 12.dp else 24.dp
+                        val narrow = maxWidth < 570.dp
+                        val gap = if (narrow) 12.dp else 24.dp
+                        val columns = (maxWidth - gap).coerceAtLeast(0.dp)
+                        val controlsWidth = if (LocalDensity.current.fontScale >= 1.4f) 224.dp else 192.dp
+                        val deckWidth = minOf(
+                            columns * if (narrow) .42f else .49f,
+                            (columns - controlsWidth).coerceAtLeast(columns * .25f),
+                        )
                         Row(
                             Modifier.fillMaxSize().offset(x = (minute % 3 - 1).dp, y = ((minute / 3) % 3 - 1).dp),
                             horizontalArrangement = Arrangement.spacedBy(gap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.weight(leftWeight).fillMaxHeight().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.width(deckWidth).fillMaxHeight().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                                 when (panel) {
                                     "lyrics" -> LiveLyricsPanel(vm, currentTrack, Modifier.fillMaxSize())
                                     "queue" -> QueuePanel(vm, playback, Modifier.fillMaxSize())
                                     else -> VinylTurntable(
                                         artwork = artwork, title = currentTrack?.title ?: playback.title,
-                                        playback = playback, resumed = resumed,
+                                        playback = playback, visible = resumed && !coveredBySheet && !menu,
                                         toggle = vm.playback::toggle,
                                     )
                                 }
                             }
-                            Column(Modifier.weight(1f - leftWeight).fillMaxHeight()) {
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
                                 Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                                     PlayerGlassButton(Icons.Rounded.Close, stringResource(R.string.player_standby_exit), standby::exit)
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         if (prefs.clock) {
                                             val pattern = remember { DateTimeFormatter.ofPattern("HH:mm") }
-                                            Text(time.format(pattern), style = MaterialTheme.typography.titleMedium)
+                                            Text(time.format(pattern), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                                         }
                                     }
                                     Box {

@@ -13,11 +13,10 @@ internal fun BackdropEffectScope.glassOptics(
     lift: Float,
     effects: GlassEffects,
 ) {
-    if (!effects.blur && !effects.refraction && !effects.highlight && !effects.tint) return
+    if (!effects.refraction && !effects.highlight && !effects.tint) return
     val rim = (if (selection) 8.5f + 2.6f * lift else 6.4f + 1.6f * lift).dp.toPx()
     val shift = (if (selection) 5.6f + 3.6f * lift else 3.1f + 1.8f * lift).dp.toPx()
     val quality = if (highQuality) 1.16f else 1f
-    val softness = if (highQuality) 1.45f else 1.05f
     runtimeShaderEffect("AurioGlassOptics", GlassShader, "scene") {
         setFloatUniform("extent", size.width, size.height)
         setFloatUniform("inset", padding, padding)
@@ -27,7 +26,6 @@ internal fun BackdropEffectScope.glassOptics(
         setFloatUniform("rimLight", if (effects.highlight) .23f + .22f * lift else 0f)
         setFloatUniform("glintWidth", (1.05f + .33f * lift).dp.toPx())
         setFloatUniform("adaptive", if (effects.tint) 1f else 0f)
-        setFloatUniform("softness", if (effects.blur) softness.dp.toPx() else 0f)
         setFloatUniform("darkSurface", if (dark) 1f else 0f)
         setFloatUniform("selectionDepth", if (selection) 1f else 0f)
     }
@@ -46,7 +44,6 @@ private const val GlassShader = """
     uniform float rimLight;
     uniform float glintWidth;
     uniform float adaptive;
-    uniform float softness;
     uniform float darkSurface;
     uniform float selectionDepth;
 
@@ -61,19 +58,9 @@ private const val GlassShader = """
         float2 normal = sign(position) * (cornerLength > 0.001 ? corner / cornerLength : nearestSide);
         float edge = 1.0 - smoothstep(0.0, rimWidth, distanceInside);
         float2 samplePoint = pixel - normal * (travel * edge);
-        float2 low = inset + 0.5;
-        float2 high = max(low, inset + extent - 0.5);
+        float2 low = float2(0.5);
+        float2 high = max(low, inset * 2.0 + extent - 0.5);
         half4 ray = scene.eval(clamp(samplePoint, low, high));
-        if (softness > 0.0) {
-            // Keep most of the central ray. Symmetric taps soften high-frequency
-            // edges without a full-surface blur pass or a shifted duplicate.
-            float2 tap = float2(0.707, 0.707) * softness;
-            half4 fringe = (
-                scene.eval(clamp(samplePoint - tap, low, high)) +
-                scene.eval(clamp(samplePoint + tap, low, high))
-            ) * 0.5;
-            ray = mix(ray, fringe, half(0.16 + 0.21 * edge));
-        }
         float3 colour = ray.rgb / max(ray.a, 0.001);
         float3 weights = float3(0.2126, 0.7152, 0.0722);
         float luminance = dot(colour, weights);
@@ -82,7 +69,7 @@ private const val GlassShader = """
             // Compress tones that compete with the foreground ink. Both
             // curves retain tonality instead of clipping shadows/highlights
             // to a single luminance, and leave compatible pixels untouched.
-            float lightLift = max(0.0, 0.54 + luminance * 0.39 - luminance);
+            float lightLift = max(0.0, 0.58 + luminance * 0.39 - luminance);
             // Work in an approximation of linear light for dark mode so
             // saturated greens and reds also stay behind the light ink.
             float energy = dot(colour * colour, weights);

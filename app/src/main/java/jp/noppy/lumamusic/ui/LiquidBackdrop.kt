@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.kyant.backdrop.Backdrop
@@ -93,6 +94,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
 
 @Composable fun effectiveGlassQuality(saved: String, reducedMotion: Boolean): GlassQuality {
     val context = LocalContext.current
+    val hardwareCanvas = LocalView.current.isHardwareAccelerated
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     var batterySaver by remember(power) { mutableStateOf(power.isPowerSaveMode) }
     val uiMode = remember(context) { context.getSystemService(UiModeManager::class.java) }
@@ -115,7 +117,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
     }
     val requested = remember(saved) { GlassQuality.entries.find { it.name == saved } ?: GlassQuality.BALANCED }
     return when {
-        highContrast || Build.VERSION.SDK_INT < 31 -> GlassQuality.OFF
+        !hardwareCanvas || highContrast || Build.VERSION.SDK_INT < 31 -> GlassQuality.OFF
         (batterySaver || reducedMotion || Build.VERSION.SDK_INT < 33) && requested != GlassQuality.OFF -> GlassQuality.REDUCED
         else -> requested
     }
@@ -149,7 +151,12 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
             val observedSource = if (probe == null) sourceLayer else {
                 sourceLayer.onGloballyPositioned { probe.coordinates = it }
             }
-            Box(Modifier.matchParentSize().then(observedSource), content = content)
+            // Keep the base in the recording. Every glass layer samples the same opaque
+            // page, even while its content is translating or changing pages.
+            Box(
+                Modifier.matchParentSize().then(observedSource).background(MaterialTheme.colorScheme.background),
+                content = content,
+            )
             overlay()
         }
     }
@@ -186,11 +193,22 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
         }) else null,
         effects = {
             if (size.isSpecified && size.minDimension > 0f) {
+                if (effects.blur) {
+                    val frost = when {
+                        !optical -> 5.dp
+                        size.minDimension < 52.dp.toPx() -> 4.dp
+                        quality == GlassQuality.HIGH -> 9.dp
+                        else -> 7.dp
+                    }.toPx()
+                    // The blur needs neighboring content outside the clipped lens. The
+                    // refraction pass shares these coordinates and reads the softened page.
+                    padding = maxOf(padding, frost * 1.5f)
+                    blur(frost)
+                }
                 if (optical && Build.VERSION.SDK_INT >= 33) {
                     val corner = if (selectionLens) size.minDimension / 2f else radius.dp.toPx().coerceAtMost(size.minDimension / 2f)
                     glassOptics(corner, dark, quality == GlassQuality.HIGH, selectionLens, lensLift().coerceIn(0f, 1f), effects)
                 } else {
-                    if (effects.blur) blur(2.5.dp.toPx())
                     if (effects.tint) colorControls(brightness = if (dark) -.22f else .24f, contrast = .65f)
                 }
             }

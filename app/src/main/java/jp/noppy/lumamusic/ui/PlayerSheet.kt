@@ -60,6 +60,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @Stable
@@ -75,6 +76,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
     private var dragging by mutableStateOf(false)
     private var dragFromExpanded = initiallyExpanded
     private var animation: Job? = null
+    private var springVelocity = 0f
     var reducedMotion = false
 
     val active: Boolean get() = targetExpanded || progress > 0f || dragging
@@ -94,8 +96,8 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
         return interpolateBounds(mini, Rect(Offset.Zero, size), progress)
     }
 
-    fun open() = settle(expand = true)
-    fun close() = settle(expand = false)
+    fun open() = settle(expand = true, velocity = springVelocity)
+    fun close() = settle(expand = false, velocity = springVelocity)
 
     fun canDrag(opening: Boolean?) = !dragging && when (opening) {
         true -> !active
@@ -106,6 +108,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
     fun beginDrag(): Boolean {
         if (dragging) return false
         animation?.cancel()
+        springVelocity = 0f
         dragFromExpanded = targetExpanded
         dragging = true
         return true
@@ -134,14 +137,19 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
         val end = if (expand) 1f else 0f
         if (reducedMotion || progress == end) {
             progress = end
+            springVelocity = 0f
             return
         }
         animation = scope.launch {
             AnimationState(progress, initialVelocity = velocity.coerceIn(-4f, 4f)).animateTo(
                 targetValue = end,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 440f, visibilityThreshold = .002f)
-            ) { progress = value.coerceIn(0f, 1f) }
+            ) {
+                progress = value.coerceIn(0f, 1f)
+                springVelocity = this.velocity
+            }
             progress = end
+            springVelocity = 0f
         }
     }
 
@@ -265,13 +273,13 @@ internal fun PlayerSheet(
                     val left = sheet.miniArtworkInHost()?.right?.plus(gap) ?: (mini.left + lerp(64f, 40f, compact).dp.toPx())
                     val top = lerp(mini.top, 0f, sheet.progress)
                     Rect(left, top, (mini.right - lerp(10f, 4f, compact).dp.toPx()).coerceAtLeast(left), top + mini.height)
-                }.graphicsLayer { alpha = (1f - sheet.progress / .34f).coerceIn(0f, 1f) }
+                }.graphicsLayer { alpha = (1f - sheet.progress / PlayerControlHandoff).coerceIn(0f, 1f) }
                     .clearAndSetSemantics {},
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     TrackText(title, style = MaterialTheme.typography.titleSmall, color = miniText)
-                    if (compact < LumaDock.MiniArtistHideAt && artist.isNotBlank()) {
+                    if (artist.isNotBlank()) {
                         TrackText(artist, style = MaterialTheme.typography.bodySmall, color = miniText)
                     }
                 }
@@ -294,6 +302,20 @@ internal fun interpolateBounds(start: Rect, end: Rect, progress: Float): Rect = 
     lerp(start.right, end.right, progress),
     lerp(start.bottom, end.bottom, progress)
 )
+
+/** Portrait artwork spreads across the sheet early while the vertical position follows the finger. */
+internal fun playerArtworkTransitionBounds(start: Rect, end: Rect, progress: Float, wide: Boolean): Rect {
+    val spread = (progress / .38f).coerceIn(0f, 1f)
+    val span = if (wide) progress else 1f - (1f - spread).pow(2.8f)
+    return Rect(
+        lerp(start.left, end.left, span),
+        lerp(start.top, end.top, progress),
+        lerp(start.right, end.right, span),
+        lerp(start.bottom, end.bottom, progress),
+    )
+}
+
+internal const val PlayerControlHandoff = .30f
 
 /** A small dynamic layout for the artwork crop; other controls animate in their layers. */
 internal fun Modifier.morphBounds(bounds: androidx.compose.ui.unit.Density.(Float, Float) -> Rect): Modifier =

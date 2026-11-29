@@ -2,120 +2,275 @@ package jp.noppy.lumamusic.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.*
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.activity.compose.LocalActivity
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-
 import androidx.compose.ui.unit.dp
-
-import jp.noppy.lumamusic.core.OutputMode
-import jp.noppy.lumamusic.data.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import jp.noppy.lumamusic.AppLanguage
 import jp.noppy.lumamusic.BuildConfig
 import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.core.OutputMode
+import jp.noppy.lumamusic.core.dsp.DspConfig
+import jp.noppy.lumamusic.core.dsp.SoundMode
+import jp.noppy.lumamusic.data.MusicFolder
+import jp.noppy.lumamusic.data.Preferences
+import jp.noppy.lumamusic.ui.audio.displayName
+import jp.noppy.lumamusic.update.CheckPhase
 
-@Composable fun SettingsScreen(vm: LumaViewModel, prefs: Preferences, folders: List<MusicFolder>, addFolder: () -> Unit, output: () -> Unit, sound: () -> Unit = {}, updates: () -> Unit = {}, close: () -> Unit = {}, sleepTimer: () -> Unit = {}) {
-    val context = LocalContext.current
-    var warning by remember { mutableStateOf(false) }
-    val version = BuildConfig.VERSION_NAME
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconButton(close) { Icon(Icons.Rounded.ArrowBack, stringResource(R.string.settings_back)) }; Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineLarge) }
-        SettingsGroup {
-            TextButton(updates) {
-                Icon(Icons.Rounded.SystemUpdate, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.update_title))
-            }
-        }
-        LanguageSettings()
-        SettingsGroup {
-            TextButton(sleepTimer) {
-                Icon(Icons.Rounded.Timer, null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.sleep_timer_title))
-            }
-        }
-        SettingsGroup { Text(stringResource(R.string.settings_sound), style = MaterialTheme.typography.titleLarge); TextButton(sound) { Icon(Icons.Rounded.Equalizer, null); Spacer(Modifier.width(8.dp)); Text("Aurio Enhance / Direct") }; Text(stringResource(R.string.settings_sound_description), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-        SettingsGroup { Text(stringResource(R.string.settings_audio_output), style = MaterialTheme.typography.titleLarge); TextButton(output) { Icon(Icons.Rounded.SpeakerGroup, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.settings_switch_output)) }
-            listOf(OutputMode.STANDARD to R.string.settings_mode_standard, OutputMode.USB_HIGH_QUALITY to R.string.settings_mode_usb, OutputMode.BIT_PERFECT to R.string.settings_mode_bit_perfect).forEach { (mode, title) ->
-                Row(Modifier.fillMaxWidth().clickable { if (mode == OutputMode.BIT_PERFECT) warning = true else vm.mode(mode) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(prefs.mode == mode, { if (mode == OutputMode.BIT_PERFECT) warning = true else vm.mode(mode) }); Text(stringResource(title)) }
-            }
-            Text(stringResource(R.string.settings_mode_fallback), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        SettingsGroup { Text(stringResource(R.string.settings_folders), style = MaterialTheme.typography.titleLarge)
-            folders.forEach { folder -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(folder.name); folder.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }; IconButton({ vm.removeFolder(folder) }) { Icon(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.settings_remove_folder)) } } }
-            Row { TextButton(addFolder) { Text(stringResource(R.string.common_add)) }; TextButton({ vm.rescan() }) { Text(stringResource(R.string.settings_rescan)) } }
-        }
-        SettingsGroup { Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("system" to R.string.settings_theme_auto, "dark" to R.string.settings_theme_dark, "light" to R.string.settings_theme_light).forEach { (key, label) -> FilterChip(prefs.theme == key, { vm.action { vm.settings.text("theme", key) } }, label = { Text(stringResource(label)) }, border = null, shape = LumaShapes.Pill, modifier = Modifier.padding(end = 6.dp)) } }
-            LauncherIconPicker()
-            Text(stringResource(R.string.settings_glass_quality), style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.horizontalScroll(rememberScrollState())) { GlassQuality.entries.forEach { quality -> FilterChip(prefs.glassQuality == quality.name, { vm.action { vm.settings.text("glassQuality", quality.name) } }, label = { Text(stringResource(quality.label)) }, border = null, shape = LumaShapes.Pill, modifier = Modifier.padding(end = 6.dp)) } }
-            Text(stringResource(R.string.settings_glass_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (android.os.Build.VERSION.SDK_INT < 31) Text(stringResource(R.string.settings_glass_legacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (android.os.Build.VERSION.SDK_INT < 33) Text(stringResource(R.string.settings_glass_blur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (LocalGlassQuality.current == GlassQuality.OFF && prefs.glassQuality != GlassQuality.OFF.name) Text(stringResource(R.string.settings_glass_contrast), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (LocalGlassQuality.current.name != prefs.glassQuality) Text(stringResource(R.string.settings_glass_current, stringResource(LocalGlassQuality.current.label)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ToggleRow(stringResource(R.string.settings_reduce_motion), prefs.reducedMotion) { vm.action { vm.settings.boolean("motion", it) } }
-        }
-        SettingsGroup { Text(stringResource(R.string.settings_standby), style = MaterialTheme.typography.titleLarge)
-            ToggleRow(stringResource(R.string.settings_standby_awake), prefs.keepAwake) { vm.action { vm.settings.boolean("awake", it) } }
-            ToggleRow(stringResource(R.string.settings_standby_dim), prefs.dimAfter) { vm.action { vm.settings.boolean("dim", it) } }
-            ToggleRow(stringResource(R.string.settings_standby_dark), prefs.darkStandby) { vm.action { vm.settings.boolean("night", it) } }
-            ToggleRow(stringResource(R.string.settings_standby_clock), prefs.clock) { vm.action { vm.settings.boolean("clock", it) } }
-            ToggleRow(stringResource(R.string.settings_standby_lyrics), prefs.standbyLyrics) { vm.action { vm.settings.boolean("standbyLyrics", it) } }
-            ToggleRow(stringResource(R.string.standby_fixed_brightness), prefs.standbyFixedBrightness) {
-                vm.action { vm.settings.boolean("standbyFixedBrightness", it) }
-            }
-            if (prefs.standbyFixedBrightness) {
-                Text(stringResource(R.string.settings_standby_brightness))
-                LumaSlider(prefs.brightness, { vm.action { vm.settings.number("brightness", it) } },
-                    range = .02f..1f, label = stringResource(R.string.settings_standby_brightness))
-            }
-            Text(stringResource(R.string.settings_standby_help), style = MaterialTheme.typography.bodySmall)
-        }
-        SettingsGroup { Text(stringResource(R.string.settings_system), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.settings_media_session), style = MaterialTheme.typography.bodySmall)
-            TextButton({ context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text(stringResource(R.string.settings_background_open)) }
-            Text(stringResource(R.string.settings_background_help), style = MaterialTheme.typography.bodySmall)
-        }
-        Text("Aurio $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (warning) AlertDialog(onDismissRequest = { warning = false }, title = { Text(stringResource(R.string.settings_volume_warning)) }, text = { Text(stringResource(R.string.settings_bit_perfect_warning)) }, confirmButton = { TextButton({ vm.mode(OutputMode.BIT_PERFECT); warning = false }) { Text(stringResource(R.string.settings_bit_perfect_confirm)) } }, dismissButton = { TextButton({ warning = false }) { Text(stringResource(R.string.common_cancel)) } })
-}
+private enum class SettingsPicker { Language, Appearance, Glass, PlaybackMethod }
+
+private val appearanceOptions = listOf(
+    "system" to R.string.settings_theme_auto,
+    "dark" to R.string.settings_theme_dark,
+    "light" to R.string.settings_theme_light,
+)
+
+private val playbackOptions = listOf(
+    OutputMode.STANDARD to R.string.settings_mode_standard,
+    OutputMode.USB_HIGH_QUALITY to R.string.settings_mode_usb,
+    OutputMode.BIT_PERFECT to R.string.settings_mode_bit_perfect,
+)
 
 @Composable
-private fun LanguageSettings() {
-    val activity = LocalActivity.current ?: return
-    val selected = AppLanguage.read(activity)
-    SettingsGroup {
-        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleLarge)
-        Column(Modifier.selectableGroup()) {
-            AppLanguage.entries.forEach { language ->
-                val active = selected == language
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(active, role = Role.RadioButton) { AppLanguage.apply(activity, language) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(active, onClick = null, modifier = Modifier.padding(12.dp))
-                    Text(stringResource(language.label))
+fun SettingsScreen(
+    vm: LumaViewModel,
+    prefs: Preferences,
+    folders: List<MusicFolder>,
+    addFolder: () -> Unit,
+    output: () -> Unit,
+    sound: () -> Unit = {},
+    updates: () -> Unit = {},
+    close: () -> Unit = {},
+    sleepTimer: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val selectedLanguage = AppLanguage.read(context)
+    val update by vm.updates.state.collectAsStateWithLifecycle()
+    val soundConfig by vm.settings.soundSettings.collectAsStateWithLifecycle(DspConfig())
+    val outputState by vm.output.collectAsStateWithLifecycle()
+    val timer by vm.playback.sleepTimer.collectAsStateWithLifecycle()
+    var picker by rememberSaveable { mutableStateOf<SettingsPicker?>(null) }
+    var volumeWarning by rememberSaveable { mutableStateOf(false) }
+    val selectedGlass = GlassQuality.entries.firstOrNull { it.name == prefs.glassQuality } ?: GlassQuality.HIGH
+    val selectedAppearance = appearanceOptions.firstOrNull { it.first == prefs.theme } ?: appearanceOptions.first()
+    val soundMode = if (soundConfig.mode == SoundMode.ENHANCE) "Aurio Enhance" else "Aurio Direct"
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        CraftedPageHeader(stringResource(R.string.settings_title), close)
+        CraftedGroup {
+            val updateSummary = when {
+                update.candidate != null -> stringResource(R.string.crafted_update_available)
+                update.check == CheckPhase.UpToDate -> stringResource(R.string.crafted_update_up_to_date)
+                else -> null
+            }
+            CraftedRow(stringResource(R.string.update_title), value = updateSummary, icon = Icons.Rounded.SystemUpdate, onClick = updates)
+        }
+        CraftedGroup(stringResource(R.string.crafted_general_settings)) {
+            CraftedRow(
+                stringResource(R.string.language_title), value = stringResource(selectedLanguage.label),
+                icon = Icons.Rounded.Language, enabled = activity != null,
+                onClick = { picker = SettingsPicker.Language },
+            )
+            CraftedDivider()
+            CraftedRow(
+                stringResource(R.string.sleep_timer_title), value = sleepTimerSummary(timer),
+                icon = Icons.Rounded.Timer, onClick = sleepTimer,
+            )
+        }
+        CraftedGroup(stringResource(R.string.settings_sound)) {
+            CraftedRow(
+                "Aurio Enhance / Direct", value = soundMode,
+                icon = Icons.Rounded.Equalizer, onClick = sound,
+            )
+            CraftedDivider()
+            CraftedRow(
+                stringResource(R.string.settings_switch_output),
+                subtitle = stringResource(R.string.settings_audio_output),
+                value = outputState.actual?.displayName() ?: stringResource(R.string.audio_output_unconfirmed),
+                icon = Icons.Rounded.SpeakerGroup, onClick = output,
+            )
+            CraftedDivider()
+            CraftedRow(
+                stringResource(R.string.audio_output_playback_method),
+                value = stringResource(playbackOptions.first { it.first == prefs.mode }.second),
+                icon = Icons.Rounded.Tune, onClick = { picker = SettingsPicker.PlaybackMethod },
+            )
+        }
+        CraftedGroup(stringResource(R.string.settings_appearance)) {
+            CraftedRow(
+                stringResource(R.string.crafted_color_scheme), value = stringResource(selectedAppearance.second),
+                icon = Icons.Rounded.Brightness6, onClick = { picker = SettingsPicker.Appearance },
+            )
+            CraftedDivider()
+            CraftedRow(
+                stringResource(R.string.settings_glass_quality), value = stringResource(selectedGlass.label),
+                icon = Icons.Rounded.Layers, onClick = { picker = SettingsPicker.Glass },
+            )
+            CraftedDivider()
+            LauncherIconPicker()
+            CraftedDivider()
+            CraftedSwitchRow(stringResource(R.string.settings_reduce_motion), prefs.reducedMotion) {
+                vm.action { vm.settings.boolean("motion", it) }
+            }
+        }
+        CraftedGroup(stringResource(R.string.settings_folders)) {
+            folders.forEach { folder ->
+                CraftedRow(
+                    folder.name, subtitle = folder.error, icon = Icons.Rounded.Folder,
+                    trailing = {
+                        CraftedIconButton(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.settings_remove_folder), { vm.removeFolder(folder) }, error = true)
+                    },
+                )
+                CraftedDivider()
+            }
+            FlowRow(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                CraftedButton(stringResource(R.string.common_add), addFolder)
+                CraftedButton(stringResource(R.string.settings_rescan), { vm.rescan() })
+            }
+        }
+        StandbySettings(vm, prefs)
+        CraftedGroup(stringResource(R.string.settings_system)) {
+            CraftedRow(
+                stringResource(R.string.settings_background_open),
+                subtitle = stringResource(R.string.settings_background_help),
+                icon = Icons.Rounded.Info,
+                onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
+            )
+            CraftedDivider()
+            CraftedNote(stringResource(R.string.settings_media_session), Modifier.padding(16.dp))
+        }
+        CraftedGroup(stringResource(R.string.crafted_app_information)) {
+            CraftedRow("Aurio", value = BuildConfig.VERSION_NAME)
+        }
+    }
+
+    val dismiss = { picker = null }
+    when (picker) {
+        SettingsPicker.Language -> if (activity != null) {
+            ChoiceSheet(stringResource(R.string.language_title), dismiss) {
+                AppLanguage.entries.forEachIndexed { index, language ->
+                    if (index > 0) CraftedDivider()
+                    CraftedCheckRow(stringResource(language.label), selectedLanguage == language, {
+                        dismiss()
+                        AppLanguage.apply(activity, language)
+                    })
                 }
             }
         }
+        SettingsPicker.Appearance -> ChoiceSheet(stringResource(R.string.crafted_color_scheme), dismiss) {
+            appearanceOptions.forEachIndexed { index, (key, label) ->
+                if (index > 0) CraftedDivider()
+                CraftedCheckRow(stringResource(label), prefs.theme == key, {
+                    dismiss()
+                    vm.action { vm.settings.text("theme", key) }
+                })
+            }
+        }
+        SettingsPicker.Glass -> CraftedSheet(stringResource(R.string.settings_glass_quality), dismiss) {
+            CraftedGroup(modifier = Modifier.selectableGroup()) {
+                GlassQuality.entries.forEachIndexed { index, quality ->
+                    if (index > 0) CraftedDivider()
+                    CraftedCheckRow(stringResource(quality.label), prefs.glassQuality == quality.name, {
+                        dismiss()
+                        vm.action { vm.settings.text("glassQuality", quality.name) }
+                    })
+                }
+            }
+            GlassSettingsNotes(prefs)
+        }
+        SettingsPicker.PlaybackMethod -> CraftedSheet(stringResource(R.string.audio_output_playback_method), dismiss) {
+            CraftedGroup(modifier = Modifier.selectableGroup()) {
+                playbackOptions.forEachIndexed { index, (mode, label) ->
+                    if (index > 0) CraftedDivider()
+                    CraftedCheckRow(stringResource(label), prefs.mode == mode, {
+                        dismiss()
+                        if (mode == OutputMode.BIT_PERFECT) volumeWarning = true else vm.mode(mode)
+                    })
+                }
+            }
+            CraftedNote(stringResource(R.string.settings_mode_fallback))
+        }
+        null -> Unit
+    }
+    if (volumeWarning) {
+        CraftedDialog(
+            stringResource(R.string.settings_volume_warning), { volumeWarning = false },
+            stringResource(R.string.settings_bit_perfect_confirm), { vm.mode(OutputMode.BIT_PERFECT); volumeWarning = false },
+            dismissLabel = stringResource(R.string.common_cancel),
+        ) {
+            Text(stringResource(R.string.settings_bit_perfect_warning))
+        }
     }
 }
 
-@Composable private fun ToggleRow(label: String, selected: Boolean, onChange: (Boolean) -> Unit) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); Switch(selected, onChange) } }
+@Composable
+private fun ChoiceSheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    CraftedSheet(title, dismiss) { CraftedGroup(modifier = Modifier.selectableGroup(), content = content) }
+}
+
+@Composable
+private fun GlassSettingsNotes(prefs: Preferences) {
+    val quality = LocalGlassQuality.current
+    CraftedNote(stringResource(R.string.settings_glass_help))
+    val limitation = when {
+        Build.VERSION.SDK_INT < 31 -> R.string.settings_glass_legacy
+        Build.VERSION.SDK_INT < 33 -> R.string.settings_glass_blur
+        quality == GlassQuality.OFF && prefs.glassQuality != GlassQuality.OFF.name -> R.string.settings_glass_contrast
+        else -> null
+    }
+    if (limitation != null) CraftedNote(stringResource(limitation))
+    if (quality.name != prefs.glassQuality) {
+        CraftedNote(stringResource(R.string.settings_glass_current, stringResource(quality.label)))
+    }
+}
+
+@Composable
+private fun StandbySettings(vm: LumaViewModel, prefs: Preferences) {
+    CraftedGroup(stringResource(R.string.settings_standby)) {
+        val switches = listOf(
+            Triple(R.string.settings_standby_awake, prefs.keepAwake, "awake"),
+            Triple(R.string.settings_standby_dim, prefs.dimAfter, "dim"),
+            Triple(R.string.settings_standby_dark, prefs.darkStandby, "night"),
+            Triple(R.string.settings_standby_clock, prefs.clock, "clock"),
+            Triple(R.string.settings_standby_lyrics, prefs.standbyLyrics, "standbyLyrics"),
+            Triple(R.string.standby_fixed_brightness, prefs.standbyFixedBrightness, "standbyFixedBrightness"),
+        )
+        switches.forEachIndexed { index, (label, enabled, key) ->
+            if (index > 0) CraftedDivider()
+            CraftedSwitchRow(stringResource(label), enabled) { vm.action { vm.settings.boolean(key, it) } }
+        }
+        if (prefs.standbyFixedBrightness) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                val label = stringResource(R.string.settings_standby_brightness)
+                CraftedNote(label)
+                LumaSlider(
+                    prefs.brightness, { vm.action { vm.settings.number("brightness", it) } },
+                    range = .02f..1f, label = label, showThumb = true,
+                )
+            }
+        }
+        CraftedNote(stringResource(R.string.settings_standby_help), Modifier.padding(16.dp))
+    }
+}
