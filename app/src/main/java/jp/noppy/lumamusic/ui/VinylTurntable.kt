@@ -43,10 +43,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.playback.PlaybackUi
 import kotlin.math.cos
 import kotlin.math.sin
@@ -148,8 +150,9 @@ internal fun VinylTurntable(
                 shape = CircleShape
             }
             val control = if (mediaId != null && resumed) {
-                Modifier.semantics { contentDescription = "レコード盤" }.cancelDiscTapOnDrag().clickable(
-                    onClickLabel = if (playback.playing) "一時停止" else "再生",
+                val recordLabel = stringResource(R.string.player_vinyl_record)
+                Modifier.semantics { contentDescription = recordLabel }.cancelDiscTapOnDrag().clickable(
+                    onClickLabel = stringResource(if (playback.playing) R.string.player_pause else R.string.player_play),
                     role = Role.Button,
                     onClick = toggle,
                 )

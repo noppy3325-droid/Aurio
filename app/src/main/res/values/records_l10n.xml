@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="records_summary">まとめ</string>
+    <string name="records_history">履歴</string>
+    <string name="records_back">戻る</string>
+    <string name="records_title">再生記録</string>
+    <string name="records_clear">消去</string>
+    <string name="records_history_library_empty">ライブラリにある曲の履歴がありません。</string>
+    <string name="records_history_empty">まだ再生履歴はありません。</string>
+    <string name="records_summary_empty">再生記録がたまると、よく聴く曲がここに表示されます。</string>
+    <string name="records_leaderboard">曲別ランキング</string>
+    <string name="records_order_play_count">再生回数順</string>
+    <string name="records_order_play_time">再生時間順</string>
+    <string name="records_summary_no_tracks">曲別ランキングにはライブラリにある曲が表示されます。</string>
+    <string name="records_explanation">一定時間聴いた再生を集計します。時間は記録がある分を表示します。</string>
+    <string name="records_clear_title">再生記録を消去</string>
+    <string name="records_clear_warning">再生履歴と集計を消去します。おすすめもこの記録を使っているため、内容が変わります。</string>
+    <string name="records_cancel">キャンセル</string>
+    <string name="records_total_time">合計再生時間</string>
+    <string name="records_plays">再生回数</string>
+    <string name="records_tracks">聴いた曲数</string>
+    <string name="records_rank">%1$d位</string>
+    <string name="records_rank_stats">%1$s · %2$s</string>
+    <string name="records_duration_hours_minutes">%1$d時間%2$d分</string>
+    <string name="records_duration_minutes_seconds">%1$d分%2$d秒</string>
+    <string name="records_duration_seconds">%1$d秒</string>
+    <string name="records_duration_subsecond">1秒未満</string>
+    <string name="records_duration_missing">時間未記録</string>
+    <plurals name="records_play_count">
+        <item quantity="other">%1$d回</item>
+    </plurals>
+    <plurals name="records_track_count">
+        <item quantity="other">%1$d曲</item>
+    </plurals>
+</resources>

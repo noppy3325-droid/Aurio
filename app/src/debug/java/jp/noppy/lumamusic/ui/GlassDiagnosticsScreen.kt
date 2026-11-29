@@ -1,5 +1,7 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.compose.ui.res.stringResource
+
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
@@ -99,14 +101,14 @@ internal fun GlassDiagnosticsScreen() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("ガラス描画の診断", style = MaterialTheme.typography.titleMedium)
-                    Text("API ${Build.VERSION.SDK_INT} · ${quality.label}", style = MaterialTheme.typography.labelSmall)
+                    Text("API ${Build.VERSION.SDK_INT} · ${stringResource(quality.label)}", style = MaterialTheme.typography.labelSmall)
                     MaterialPreset.entries.chunked(3).forEach { group ->
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             group.forEach { item -> DiagnosticChip(item.label, preset == item) { preset = item } }
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        GlassQuality.entries.forEach { item -> DiagnosticChip(item.label, quality == item) { quality = item } }
+                        GlassQuality.entries.forEach { item -> DiagnosticChip(stringResource(item.label), quality == item) { quality = item } }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         DiagnosticChip("チェック柄", checker) { checker = !checker }

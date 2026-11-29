@@ -19,8 +19,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.audio.AudioMessage
 import jp.noppy.lumamusic.audio.DeviceReport
 import jp.noppy.lumamusic.audio.OutputState
 import jp.noppy.lumamusic.audio.RouteSelectionStatus
@@ -40,62 +43,72 @@ internal fun AudioOutputPanel(
     val actual = output.actual.takeIf { playing }
     val routeStatus = when {
         output.preferredId == null -> null
-        !playing -> "再生すると出力先を確認できます"
-        output.routeStatus == RouteSelectionStatus.SWITCHING -> "切り替えを確認中"
-        output.routeStatus == RouteSelectionStatus.MISMATCH -> "Androidが別の機器に出力しています"
-        output.routeStatus == RouteSelectionStatus.WAITING -> "出力経路を確認できませんでした"
+        !playing -> stringResource(R.string.audio_output_wait_for_playback)
+        output.routeStatus == RouteSelectionStatus.SWITCHING -> stringResource(R.string.audio_output_switching)
+        output.routeStatus == RouteSelectionStatus.MISMATCH -> stringResource(R.string.audio_output_route_mismatch)
+        output.routeStatus == RouteSelectionStatus.WAITING -> stringResource(R.string.audio_output_route_waiting)
         else -> null
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("音声出力") },
+        title = { Text(stringResource(R.string.audio_output_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutputField("実際の出力先", actual?.description ?: "未確認")
+                OutputField(stringResource(R.string.audio_output_actual), actual?.description() ?: stringResource(R.string.audio_output_unconfirmed))
                 routeStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
-                output.routeMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                output.routeMessage?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
 
                 HorizontalDivider()
-                Text("出力先を選ぶ", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.audio_output_select), style = MaterialTheme.typography.titleSmall)
                 Column(Modifier.selectableGroup()) {
-                    OutputChoice("自動", "Androidが出力先を選びます", output.preferredId == null) { onSelect(null) }
+                    OutputChoice(stringResource(R.string.audio_output_automatic), stringResource(R.string.audio_output_automatic_description), output.preferredId == null) { onSelect(null) }
                     output.connected.filter { it.selectable }.forEach { device ->
                         OutputChoice(
-                            device.name, device.type.takeUnless { device.speaker }, output.preferredId == device.id,
+                            device.displayName(), if (device.speaker) null else stringResource(device.type), output.preferredId == device.id,
                         ) { onSelect(device.id) }
                     }
                 }
 
                 HorizontalDivider()
-                Text("再生情報", style = MaterialTheme.typography.titleSmall)
-                OutputField("ソース", track?.let {
-                    val depth = it.bitDepth?.let { bits -> "$bits bit" } ?: "ビット深度未確認"
-                    "${it.mime}\n${rateText(it.sampleRate)} / $depth"
-                } ?: "未選択")
-                OutputField("AudioTrack設定", output.track?.let {
+                Text(stringResource(R.string.audio_output_playback_info), style = MaterialTheme.typography.titleSmall)
+                OutputField(stringResource(R.string.audio_output_source), track?.let {
+                    val depth = it.bitDepth?.let { bits -> "$bits bit" } ?: stringResource(R.string.audio_output_unknown_bit_depth)
+                    "${it.mime}\n${it.sampleRate?.let(::rateText) ?: stringResource(R.string.audio_output_unconfirmed)} / $depth"
+                } ?: stringResource(R.string.audio_output_no_track))
+                OutputField(stringResource(R.string.audio_output_track_settings), output.track?.let {
                     "${rateText(it.rate)} / ${it.channels} ch / ${encodingName(it.encoding)}"
-                } ?: "未確認")
-                OutputField("実出力サンプルレート", "未確認")
-                OutputField("再生方式", output.method)
-                OutputField("ビットパーフェクト対応状況", output.bitPerfect)
-                output.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+                } ?: stringResource(R.string.audio_output_unconfirmed))
+                OutputField(stringResource(R.string.audio_output_actual_sample_rate), stringResource(R.string.audio_output_unconfirmed))
+                OutputField(stringResource(R.string.audio_output_playback_method), stringResource(output.method))
+                OutputField(stringResource(R.string.audio_output_bit_perfect_support), stringResource(output.bitPerfect))
+                output.message?.let { Text(it.resolve(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
                 if (output.connected.isNotEmpty()) {
                     HorizontalDivider()
-                    Text("接続機器が報告する仕様", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.audio_output_device_report), style = MaterialTheme.typography.titleSmall)
                     output.connected.forEach { device ->
-                        val rates = device.rates.joinToString { rateText(it) }.ifEmpty { "未列挙" }
-                        val channels = device.channels.joinToString().ifEmpty { "未列挙" }
-                        val encodings = device.encodings.joinToString(transform = ::encodingName).ifEmpty { "未取得" }
-                        OutputField(device.description, "サンプルレート $rates\nチャンネル数 $channels\nエンコーディング $encodings")
+                        val rates = device.rates.joinToString { rateText(it) }.ifEmpty { stringResource(R.string.audio_output_unlisted) }
+                        val channels = device.channels.joinToString().ifEmpty { stringResource(R.string.audio_output_unlisted) }
+                        val encodings = device.encodings.joinToString(transform = ::encodingName).ifEmpty { stringResource(R.string.audio_output_unavailable) }
+                        OutputField(device.description(), stringResource(R.string.audio_output_device_specs, rates, channels, encodings))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClose) { Text("閉じる") } },
+        confirmButton = { TextButton(onClose) { Text(stringResource(R.string.audio_output_close)) } },
     )
 }
 
-private val DeviceReport.description get() = if (speaker) name else "$name ・ $type"
+@Composable
+internal fun DeviceReport.displayName(): String =
+    if (speaker) stringResource(R.string.audio_device_speaker) else name
+
+@Composable
+private fun DeviceReport.description(): String =
+    if (speaker) displayName() else stringResource(R.string.audio_device_description, name, stringResource(type))
+
+@Composable
+internal fun AudioMessage.resolve(): String =
+    if (arguments.isEmpty()) stringResource(resource) else stringResource(resource, *arguments.toTypedArray())
 
 @Composable
 private fun OutputChoice(title: String, subtitle: String?, selected: Boolean, onSelect: () -> Unit) {

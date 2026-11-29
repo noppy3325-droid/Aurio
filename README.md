@@ -6,7 +6,7 @@
 
 Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v1.8.0 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.8.0/Aurio-1.8.0.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+[v1.8.1 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.8.1/Aurio-1.8.1.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 
@@ -46,7 +46,15 @@ Android 10以上 · オフライン再生 · オープンソース
 
 v1.6.0以降は「設定」の「ソフトウェアアップデート」から、公開された最新版を確認できます。自動確認は設定で有効にできます。ダウンロードしたAPKの内容と署名を照合し、Androidの確認画面で承認すると更新できます。更新機能がない版からは、APKを手動で上書きしてください。
 
+v1.8.0でダウンロード後の更新ボタンが反応しない場合は、上のリンクからv1.8.1のAPKをダウンロードして上書きしてください。v1.8.1では「後で」を選ぶとダウンロード済みのAPKを保持し、更新画面から再開できます。
+
 配布用APKと `update.json` の作成・検証手順は [リリース手順](docs/RELEASE-CONNECT.md) にあります。
+
+### スリープタイマーと言語
+
+再生画面のメニューか設定からスリープタイマーを開けます。時間を指定するか現在の曲の終了時を選ぶと、自動で一時停止します。指定時間のタイマーはバックグラウンドでも進みます。曲の終了を待つタイマーは、手動で別の曲に移ると解除されます。
+
+アプリの表示は端末の言語設定に従います。設定の「アプリの言語」から日本語または英語を選ぶこともできます。
 
 ### 横置きスタンバイ
 
@@ -86,7 +94,7 @@ Android SDKの場所を `local.properties` に設定し、プロジェクトの�
 
 Windowsでは `./gradlew` の代わりに `gradlew.bat` を使います。デバッグAPKは `app/build/outputs/apk/debug/` に出力されます。`assembleRelease` は署名前のAPKを生成します。
 
-横置きスタンバイのv1.8.0での変更内容は[検証記録](docs/VERIFICATION-v1.8.0.md)をご覧ください。
+更新経路と言語・タイマーの確認結果は[v1.8.1の検証記録](docs/VERIFICATION-v1.8.1.md)をご覧ください。横置きスタンバイは[v1.8.0の検証記録](docs/VERIFICATION-v1.8.0.md)にまとめています。
 
 描画とタブ操作の検証は[1.1.0の検証記録](docs/VERIFICATION-v1.1.0.md)、描画とシャッフルの検証は[1.0.0の検証記録](docs/VERIFICATION-v1.0.0.md)をご覧ください。
 

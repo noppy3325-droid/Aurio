@@ -13,7 +13,9 @@ import android.provider.DocumentsContract
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.room.withTransaction
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.readEmbeddedTags
+import jp.noppy.lumamusic.localizedText
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,12 +55,12 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         try {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val root = DocumentFile.fromTreeUri(context, uri) ?: error("フォルダーを開けません")
+            val root = DocumentFile.fromTreeUri(context, uri) ?: error(context.localizedText(R.string.folder_open_failed))
             dao.folder(MusicFolder(uri.toString(), root.name ?: "音楽フォルダー"))
             rescan()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            mutableScan.value = ScanState(message = "フォルダー追加に失敗: ${e.localizedMessage}", status = "PARTIAL_FAILURE")
+            mutableScan.value = ScanState(message = context.localizedText(R.string.folder_add_failed), status = "PARTIAL_FAILURE")
         }
     }
 
@@ -184,7 +186,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
-                            folderError = if (e is SecurityException) "アクセス権限がありません。フォルダーを再登録してください" else e.localizedMessage ?: "フォルダーを読み取れません"
+                            folderError = if (e is SecurityException) context.localizedText(R.string.folder_access_denied) else e.localizedMessage ?: context.localizedText(R.string.folder_read_failed)
                             failures.add("${folder.name}: $folderError")
                         }
                         inventory.add(Inventory(folder, found, folderError, sidecars))
@@ -203,7 +205,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                 // Remove only library references to conclusively identified metadata files.
                 // The source files and user-edited metadata are retained.
                 if (sidecars.isNotEmpty()) db.withTransaction { sidecars.forEach { dao.removeRef(folder.uri, it) } }
-                val partial = enumerationError ?: if (found.any { it in failedUris }) "一部のタグを読み取れませんでした。再試行できます" else null
+                val partial = enumerationError ?: if (found.any { it in failedUris }) context.localizedText(R.string.folder_tag_failed) else null
                 if (partial == null) {
                     val removed = dao.refsForFolder(folder.uri).filter { it.trackUri !in found }
                     val missing = removed.filter { confirmedMissing(it.trackUri) }
@@ -211,10 +213,10 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                 } else dao.folder(folder.copy(error = partial))
             }
         } catch (e: CancellationException) {
-            mutableScan.update { it.copy(status = "CANCELLED", message = "スキャンをキャンセルしました。発見済みの曲は保持されています") }
+            mutableScan.update { it.copy(status = "CANCELLED", message = context.localizedText(R.string.folder_scan_cancelled)) }
             throw e
         } catch (e: Exception) {
-            failures.add(e.localizedMessage ?: "スキャンに失敗しました。発見済みの曲は保持されています")
+            failures.add(e.localizedMessage ?: context.localizedText(R.string.folder_scan_failed))
             Log.w("LumaScan", "Scan failed", e)
         } finally {
             val metrics = ScanMetrics(enumTime.get(), tagTime.get(), mutableScan.value.metrics.artworkMs, dbTime.get(), first.get().takeIf { it >= 0 }, SystemClock.elapsedRealtime() - began, parsed, cached, queryCount, filterTime.get())
@@ -230,7 +232,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(directory, DocumentsContract.getDocumentId(directory))
         val queryStarted = SystemClock.elapsedRealtime()
-        val cursor = context.contentResolver.query(uri, columns, null, null, null) ?: error("フォルダー一覧を取得できません")
+        val cursor = context.contentResolver.query(uri, columns, null, null, null) ?: error(context.localizedText(R.string.folder_list_failed))
         timing.addAndGet(SystemClock.elapsedRealtime() - queryStarted)
         cursor.use {
             while (true) {
@@ -311,7 +313,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                 if (e is CancellationException) throw e
                 Log.w("LumaScan", "Stage C failed for $uri", e)
                 dao.details(uri, track.modified, track.size, track.artwork, track.artworkThumbnail, track.embeddedLyrics, track.bitDepth, track.sampleRate, track.channels, track.mime, "FAILED")
-                mutableScan.update { it.copy(message = "詳細情報を取得できません: ${track.title}: ${e.localizedMessage}") }
+                mutableScan.update { it.copy(message = context.localizedText(R.string.folder_details_failed, track.title)) }
             } finally { val elapsed = SystemClock.elapsedRealtime() - started; mutableScan.update { it.copy(metrics = it.metrics.copy(artworkMs = it.metrics.artworkMs + artworkElapsed)) }; Log.i("LumaScan", "stageC_ms=$elapsed artwork_ms=$artworkElapsed uri=$uri") }
             dao.track(uri)
         } }

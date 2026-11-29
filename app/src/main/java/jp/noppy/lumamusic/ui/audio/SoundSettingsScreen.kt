@@ -56,30 +56,39 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
     }
     val profile=DspRuntime.snapshot.get().analysis
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=16.dp,bottom=140.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.AutoMirrored.Filled.ArrowBack,"閉じる")};Text("サウンド",style=MaterialTheme.typography.headlineMedium)}}
+        item{Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onClose){Icon(Icons.AutoMirrored.Filled.ArrowBack,stringResource(R.string.audio_output_close))};Text(stringResource(R.string.player_sound),style=MaterialTheme.typography.headlineMedium)}}
         item {
-            Text(output.actual?.name ?: "実際の出力先は未確認", style = MaterialTheme.typography.bodyMedium)
-            TextButton(onOutput) { Text("出力先を切り替え") }
+            Text(output.actual?.displayName() ?: stringResource(R.string.audio_output_unknown_actual), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onOutput) { Text(stringResource(R.string.audio_output_change)) }
         }
         item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=!active,onClick={save(config.copy(mode=SoundMode.DIRECT))},label={Text("Aurio Direct")});FilterChip(selected=active,onClick={save(config.copy(mode=SoundMode.ENHANCE))},label={Text("Aurio Enhance")})}
             Text(stringResource(if (active) R.string.sound_enhance_description else R.string.sound_direct_description), style = MaterialTheme.typography.bodySmall)}
-        item{SoundCard("音質の状態"){
+        item{SoundCard(stringResource(R.string.sound_dsp_status)){
+            val error = status.error
             Text(when {
-                status.error != null -> status.error!!
-                status.sampleRate == null -> "PCM入力待ち（再生すると状態を確認できます）"
-                !active && status.applied -> "Directへ切替中"
-                !active -> "Aurio Direct / アプリ内補正 OFF"
-                status.transitioning || !status.applied -> "Enhanceへ切替中"
-                else -> "Aurio Enhance / PCM処理中"
+                error != null -> stringResource(error)
+                status.sampleRate == null -> stringResource(R.string.sound_dsp_waiting)
+                !active && status.applied -> stringResource(R.string.sound_dsp_switch_direct)
+                !active -> stringResource(R.string.sound_dsp_direct_off)
+                status.transitioning || !status.applied -> stringResource(R.string.sound_dsp_switch_enhance)
+                else -> stringResource(R.string.sound_dsp_enhancing)
             })
-            Text("DSP入力: ${status.sampleRate?.let{"${it/1000.0} kHz"}?:"不明"} / ${status.channels?.let{"${it}ch"}?:"不明"} / PCM 16bit",style=MaterialTheme.typography.bodySmall)
+            val unknownFormat = stringResource(R.string.sound_dsp_unknown_format)
+            Text(
+                stringResource(
+                    R.string.sound_dsp_input_format,
+                    status.sampleRate?.let { "${it / 1000.0} kHz" } ?: unknownFormat,
+                    status.channels?.let { "$it ch" } ?: unknownFormat,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
             if (active && status.applied) {
                 Text(stringResource(R.string.sound_input_gain, "%.1f".format(status.gainDb)), style = MaterialTheme.typography.bodySmall)
             }
-            Text("ビットパーフェクト: ${if(active||status.applied)"対象外（DSP適用・切替中）"else output.bitPerfect}",style=MaterialTheme.typography.bodySmall)
-            Text("USB出力周波数はDSP入力とは別です。OS/HALの実クロックは未確認。24bit/float音源はMedia3で16bitへ変換されます。",style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.sound_dsp_bit_perfect, if (active || status.applied) stringResource(R.string.sound_dsp_not_bit_perfect) else stringResource(output.bitPerfect)),style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.sound_dsp_format_note),style=MaterialTheme.typography.bodySmall)
         }}
-        item{SoundCard("10バンド EQ"){
+        item{SoundCard(stringResource(R.string.sound_eq_bands)){
             SoundResponseGraph(if (status.error == null) config else config.copy(mode = SoundMode.DIRECT), status.sampleRate, profile)
             SoundSwitch("EQ",config.eqEnabled,canEdit){save(config.copy(eqEnabled=it))}
             TextButton(enabled = canEdit, onClick = {
@@ -100,45 +109,49 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
         }}
         items(EQ_FREQUENCIES.indices.toList(),key={"eq$it"}){i->SoundCard(null){val f=EQ_FREQUENCIES[i];val supported=f<(status.sampleRate?:48000)*.48
             SoundSlider(if(f<1000)"${f.toInt()} Hz"else "${(f/1000).toInt()} kHz",config.bands[i],-12f..12f,canEdit&&config.eqEnabled&&supported,"%.1f dB".format(config.bands[i])){v->save(config.copy(bands=config.bands.toMutableList().also{it[i]=v},preset="カスタム"))}
-            if(!supported)Text("この入力周波数では帯域をバイパスします",style=MaterialTheme.typography.labelSmall)
+            if(!supported)Text(stringResource(R.string.sound_eq_band_bypassed),style=MaterialTheme.typography.labelSmall)
         }}
-        item{SoundCard("プリセット"){
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){FACTORY_PRESETS.forEach{(name,bands)->FilterChip(selected=config.preset==name,onClick={save(config.copy(bands=bands,preampDb=0f,filters=DspFilters(),preset=name))},enabled=canEdit,label={Text(name)})}}
+        item{SoundCard(stringResource(R.string.sound_presets)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){FACTORY_PRESETS.forEach{(name,bands)->FilterChip(selected=config.preset==name,onClick={save(config.copy(bands=bands,preampDb=0f,filters=DspFilters(),preset=name))},enabled=canEdit,label={Text(factoryPresetLabel(name))})}}
             presets.forEach { preset ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(enabled = canEdit, onClick = { save(preset.applyTo(config)) }, modifier = Modifier.weight(1f)) { Text(preset.name) }
-                    TextButton(enabled = canEdit, onClick = { vm.action { vm.library.dao.deletePreset(preset.name) } }) { Text("削除") }
+                    TextButton(enabled = canEdit, onClick = { vm.action { vm.library.dao.deletePreset(preset.name) } }) { Text(stringResource(R.string.sound_preset_delete)) }
                 }
             }
-            OutlinedTextField(value=presetName,onValueChange={presetName=it.take(40)},label={Text("カスタム名（同名で更新）")},singleLine=true,enabled=canEdit,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(value=presetName,onValueChange={presetName=it.take(40)},label={Text(stringResource(R.string.sound_preset_name))},singleLine=true,enabled=canEdit,modifier=Modifier.fillMaxWidth())
             Button(enabled = canEdit && presetName.isNotBlank() && presetName.trim() !in FACTORY_PRESETS, onClick = {
                 val preset = config.toDspPreset(presetName.trim())
                 vm.action { vm.library.dao.upsertPreset(preset) }
                 save(config.copy(preset = preset.name))
-            }) { Text("保存 / 更新") }
-            SoundSlider("プリアンプ",config.preampDb,-12f..6f,canEdit,"%.1f dB".format(config.preampDb)){save(config.copy(preampDb=it,preset="カスタム"))}
-            Text("正のゲインはピーク余裕が確認できる範囲に制限。EQブーストと幅の増幅分は先に減衰します。",style=MaterialTheme.typography.bodySmall)
+            }) { Text(stringResource(R.string.sound_preset_save)) }
+            SoundSlider(stringResource(R.string.sound_preamp),config.preampDb,-12f..6f,canEdit,"%.1f dB".format(config.preampDb)){save(config.copy(preampDb=it,preset="カスタム"))}
+            Text(stringResource(R.string.sound_preamp_help),style=MaterialTheme.typography.bodySmall)
         }}
         item{SoundCard("Aurio Auto"){
-            SoundSwitch("自動音質調整",config.autoEnabled,canEdit){save(config.copy(autoEnabled=it))}
-            Text("端末内の実解析から低域・高域の過多を最大2 dB抑制。手動EQの非ゼロ帯域を優先します。AI復元ではありません。",style=MaterialTheme.typography.bodySmall)
-            Text(status.analysis,style=MaterialTheme.typography.bodyMedium)
-            Button(enabled=canEdit&&track!=null&&!analyzing,onClick={val t=track?:return@Button;analyzing=true;vm.action{try{repository.analyze(t)}finally{analyzing=false}}}){Text(if(analyzing)"解析中…"else "現在曲を解析 / キャッシュ利用")}
-            if(track!=null)TextButton(enabled=canEdit&&!analyzing,onClick={val t=track;analyzing=true;vm.action{try{repository.analyze(t,true)}finally{analyzing=false}}}){Text("現在曲を再解析")}
-            Text("自動スキャンには含めません。明示した曲だけ低優先度で解析（最大先頭10分）。未解析なら補正せず再生します。",style=MaterialTheme.typography.bodySmall)
+            SoundSwitch(stringResource(R.string.sound_auto_switch),config.autoEnabled,canEdit){save(config.copy(autoEnabled=it))}
+            Text(stringResource(R.string.sound_auto_help),style=MaterialTheme.typography.bodySmall)
+            val analysis = status.analysis.resolve()
+            Text(
+                status.analysisTag?.let { stringResource(R.string.sound_analysis_tag_priority, it, analysis) } ?: analysis,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(enabled=canEdit&&track!=null&&!analyzing,onClick={val t=track?:return@Button;analyzing=true;vm.action{try{repository.analyze(t)}finally{analyzing=false}}}){Text(if(analyzing)stringResource(R.string.sound_auto_analyzing)else stringResource(R.string.sound_auto_analyze_current))}
+            if(track!=null)TextButton(enabled=canEdit&&!analyzing,onClick={val t=track;analyzing=true;vm.action{try{repository.analyze(t,true)}finally{analyzing=false}}}){Text(stringResource(R.string.sound_auto_reanalyze_current))}
+            Text(stringResource(R.string.sound_auto_analysis_help),style=MaterialTheme.typography.bodySmall)
         }}
-        item{SoundCard("音量均一化"){
-            SoundSwitch("音量均一化",config.normalizeEnabled,canEdit){save(config.copy(normalizeEnabled=it))}
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){NormalizeMode.entries.forEach{m->FilterChip(selected=config.normalizeMode==m,enabled=canEdit&&config.normalizeEnabled,onClick={save(config.copy(normalizeMode=m))},label={Text(if(m==NormalizeMode.TRACK)"曲単位"else "アルバム単位")})}}
+        item{SoundCard(stringResource(R.string.sound_normalization)){
+            SoundSwitch(stringResource(R.string.sound_normalization),config.normalizeEnabled,canEdit){save(config.copy(normalizeEnabled=it))}
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){NormalizeMode.entries.forEach{m->FilterChip(selected=config.normalizeMode==m,enabled=canEdit&&config.normalizeEnabled,onClick={save(config.copy(normalizeMode=m))},label={Text(if(m==NormalizeMode.TRACK)stringResource(R.string.sound_normalization_track)else stringResource(R.string.sound_normalization_album))})}}
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(-18f,-16f,-14f).forEach{target->FilterChip(selected=config.targetLufs==target,enabled=canEdit&&config.normalizeEnabled,onClick={save(config.copy(targetLufs=target))},label={Text("${target.toInt()} LUFS")})}}
-            Text("R128 / ReplayGainタグを優先し、なければ解析値を使用。ReplayGainは89 dB基準のタグゲインを使用しLUFSへ読み替えません。増幅は最大+6 dB、ピーク余裕を優先。",style=MaterialTheme.typography.bodySmall)
-            if(config.normalizeMode==NormalizeMode.ALBUM){Text("全曲の完全な解析キャッシュが必要。曲別ゲートの長さ加重平均によるアルバム推定値で音量差を保ちます。未完了ならゲイン補正を保留。",style=MaterialTheme.typography.bodySmall)
-                Button(enabled=canEdit&&track!=null&&!analyzing,onClick={val t=track?:return@Button;val album=tracks.filter{it.album==t.album&&it.albumArtist.ifBlank{it.artist}==t.albumArtist.ifBlank{t.artist}};analyzing=true;vm.action{try{album.forEach{repository.analyze(it)};repository.analyze(t)}finally{analyzing=false}}}){Text("現在のアルバムを解析")}}
+            Text(stringResource(R.string.sound_normalization_help),style=MaterialTheme.typography.bodySmall)
+            if(config.normalizeMode==NormalizeMode.ALBUM){Text(stringResource(R.string.sound_normalization_album_help),style=MaterialTheme.typography.bodySmall)
+                Button(enabled=canEdit&&track!=null&&!analyzing,onClick={val t=track?:return@Button;val album=tracks.filter{it.album==t.album&&it.albumArtist.ifBlank{it.artist}==t.albumArtist.ifBlank{t.artist}};analyzing=true;vm.action{try{album.forEach{repository.analyze(it)};repository.analyze(t)}finally{analyzing=false}}}){Text(stringResource(R.string.sound_normalization_analyze_album))}}
         }}
-        item{SoundCard("ステレオ幅"){
-            SoundSwitch("ステレオ幅",config.widthEnabled,canEdit){save(config.copy(widthEnabled=it))}
-            SoundSlider("幅",config.width,0f..1.2f,canEdit&&config.widthEnabled&&status.channels!=1,"${(config.width*100).roundToInt()}%"){save(config.copy(width=it))}
-            Text(if(status.channels==1)"モノラル入力では適用しません"else "Mid/Side方式。100%超は音色や定位が変化します。0%はモノラル。",style=MaterialTheme.typography.bodySmall)
+        item{SoundCard(stringResource(R.string.sound_width)){
+            SoundSwitch(stringResource(R.string.sound_width),config.widthEnabled,canEdit){save(config.copy(widthEnabled=it))}
+            SoundSlider(stringResource(R.string.sound_width_amount),config.width,0f..1.2f,canEdit&&config.widthEnabled&&status.channels!=1,"${(config.width*100).roundToInt()}%"){save(config.copy(width=it))}
+            Text(if(status.channels==1)stringResource(R.string.sound_width_mono)else stringResource(R.string.sound_width_help),style=MaterialTheme.typography.bodySmall)
         }}
     }
 }
@@ -147,3 +160,17 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
 @Composable internal fun SoundSwitch(label:String,value:Boolean,enabled:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){Text(label,modifier=Modifier.weight(1f));Switch(value,onChange,enabled=enabled,modifier=Modifier.semantics{contentDescription=label})}}
 @Composable internal fun SoundSlider(label:String,value:Float,range:ClosedFloatingPointRange<Float>,enabled:Boolean,display:String,onChange:(Float)->Unit){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(label, modifier = Modifier.weight(1f));Text(display)};Slider(value.coerceIn(range.start,range.endInclusive),onChange,enabled=enabled,valueRange=range,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=label})}
 
+
+@Composable
+private fun factoryPresetLabel(key: String): String {
+    val label = when (key) {
+        "フラット" -> R.string.sound_factory_flat
+        "バランス" -> R.string.sound_factory_balanced
+        "低音強調" -> R.string.sound_factory_bass
+        "ボーカル" -> R.string.sound_factory_vocals
+        "明瞭感" -> R.string.sound_factory_clarity
+        "ソフト" -> R.string.sound_factory_soft
+        else -> return key
+    }
+    return stringResource(label)
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sleep_timer_title">スリープタイマー</string>
+    <string name="sleep_timer_off">タイマーはオフです</string>
+    <string name="sleep_timer_track_active">この曲が終わると一時停止します</string>
+    <string name="sleep_timer_deadline">%1$sに一時停止</string>
+    <string name="sleep_timer_remaining">残り %1$s</string>
+    <plurals name="sleep_timer_preset">
+        <item quantity="other">%1$d分</item>
+    </plurals>
+    <string name="sleep_timer_custom_minutes">時間を指定（分）</string>
+    <string name="sleep_timer_range">%1$d〜%2$d分</string>
+    <string name="sleep_timer_set">タイマーを設定</string>
+    <string name="sleep_timer_end_of_track">この曲の終了時</string>
+    <string name="sleep_timer_end_of_track_hint">手動で別の曲に切り替えると解除されます</string>
+    <string name="sleep_timer_cancel">タイマーを解除</string>
+    <string name="sleep_timer_error">タイマーを変更できませんでした。もう一度お試しください。</string>
+</resources>

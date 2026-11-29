@@ -17,12 +17,15 @@
     <string name="update_download">ダウンロード</string>
     <string name="update_retry_download">ダウンロードをやり直す</string>
     <string name="update_later">あとで</string>
+    <string name="update_postponed">更新のお知らせを24時間非表示にしました。</string>
     <string name="update_skip">このバージョンをスキップ</string>
+    <string name="update_skipped">このバージョンのお知らせを非表示にしました。</string>
     <string name="update_unknown_sources">インストールするには、端末の設定でAurioからのアプリのインストールを許可してください。</string>
     <string name="update_device_settings">端末の設定を開く</string>
     <string name="update_preparing">インストールを準備中</string>
     <string name="update_open_confirmation">Androidの確認画面を開く</string>
     <string name="update_installing">Androidでインストールを確認してください。</string>
+    <string name="update_processing">Androidでインストールを処理中</string>
     <string name="update_install_cancelled">インストールをキャンセルしました。現在のAurioを引き続き使えます。</string>
     <string name="update_installed">Aurio %1$sに更新しました。</string>
     <string name="update_auto_check">更新を自動で確認する</string>
@@ -45,6 +48,7 @@
     <string name="update_problem_playback">再生位置を保存できませんでした。少し待ってからインストールをやり直してください。</string>
     <string name="update_problem_conflict">端末の別のインストール処理を終了してからやり直してください。</string>
     <string name="update_problem_install">インストールを完了できませんでした。現在のAurioを引き続き使えます。</string>
+    <string name="update_problem_changed">更新ファイルが変わりました。ダウンロードしてからもう一度インストールしてください。</string>
     <string name="update_available_short">更新 %1$sが利用できます</string>
     <string name="update_notification_channel">ソフトウェアアップデート</string>
     <string name="update_notification_title">Aurio %1$sが利用できます</string>

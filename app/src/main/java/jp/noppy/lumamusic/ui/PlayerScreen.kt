@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.playback.PlaybackUi
@@ -47,6 +49,7 @@ internal fun PlayerScreen(
     miniSurface: Color,
     wide: Boolean,
     panel: String,
+    onSleepTimer: (() -> Unit)? = null,
     setPanel: (String) -> Unit
 ) {
     val title = track?.title ?: playback.title
@@ -86,7 +89,7 @@ internal fun PlayerScreen(
                         }
                         val header: @Composable (Modifier) -> Unit = { modifier ->
                             Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                PlayerGlassButton(Icons.Rounded.KeyboardArrowDown, "プレイヤーを閉じる", close, iconSize = 27.dp)
+                                PlayerGlassButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_close), close, iconSize = 27.dp)
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight().playerSheetDrag(sheet, opening = false).padding(start = 8.dp),
                                     contentAlignment = Alignment.CenterStart
@@ -102,13 +105,20 @@ internal fun PlayerScreen(
                                     }
                                 }
                                 Box {
-                                    PlayerGlassButton(Icons.Rounded.MoreHoriz, "再生メニュー", { menu = true }, active = menu)
+                                    PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_menu), { menu = true }, active = menu)
                                     AurioMenu(menu, { menu = false }) {
                                         DropdownMenuItem(
-                                            text = { Text("横置きスタンバイ") },
+                                            text = { Text(stringResource(R.string.player_vinyl_standby)) },
                                             leadingIcon = { Icon(Icons.Rounded.ScreenRotation, null) },
                                             onClick = { menu = false; standby.arm() }
                                         )
+                                        if (onSleepTimer != null) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.player_sleep_timer)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Bedtime, null) },
+                                                onClick = { menu = false; onSleepTimer() },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -129,7 +139,7 @@ internal fun PlayerScreen(
                                 panelContent(Modifier.weight(1f).fillMaxHeight())
                                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                                     header(Modifier)
-                                    if (standby.armed) Text("横向きでスタンバイを表示", style = MaterialTheme.typography.labelSmall)
+                                    if (standby.armed) Text(stringResource(R.string.player_standby_rotate), style = MaterialTheme.typography.labelSmall)
                                     details()
                                 }
                             }
@@ -137,7 +147,7 @@ internal fun PlayerScreen(
                             val insetChrome = Modifier.padding(horizontal = LumaSpacing.Page).then(chrome)
                             Column(Modifier.fillMaxSize()) {
                                 header(insetChrome)
-                                if (standby.armed) Text("スタンバイ待機中 · 端末を横向きに", modifier = insetChrome, style = MaterialTheme.typography.labelSmall)
+                                if (standby.armed) Text(stringResource(R.string.player_standby_waiting), modifier = insetChrome, style = MaterialTheme.typography.labelSmall)
                                 val panelArea = Modifier.weight(1f).fillMaxWidth()
                                 // The noninteractive artwork fills the safe area, including both margins.
                                 panelContent(if (panel == "player") panelArea else panelArea.then(insetChrome))
@@ -202,7 +212,7 @@ internal fun SharedPlayerControls(
         }
         PlayerGlassButton(
             if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            if (favorite) "お気に入りを解除" else "お気に入りに登録",
+            if (favorite) stringResource(R.string.player_favorite_remove) else stringResource(R.string.player_favorite_add),
             { track?.let { vm.favorite(it.uri) } },
             enabled = track != null,
             active = favorite,
@@ -213,10 +223,10 @@ internal fun SharedPlayerControls(
     PlaybackButtons(vm, playback, compact = compact)
     VolumeControl(bitPerfect = bitPerfect)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        PlayerTool("歌詞", Icons.Rounded.Lyrics, panel == "lyrics", compact) { setPanel(if (panel == "lyrics") "player" else "lyrics") }
-        PlayerTool("出力", Icons.Rounded.SpeakerGroup, false, compact, output)
-        PlayerTool("キュー", Icons.AutoMirrored.Rounded.QueueMusic, panel == "queue", compact) { setPanel(if (panel == "queue") "player" else "queue") }
-        PlayerTool("サウンド", Icons.Rounded.Equalizer, false, compact, sound)
+        PlayerTool(stringResource(R.string.player_lyrics), Icons.Rounded.Lyrics, panel == "lyrics", compact) { setPanel(if (panel == "lyrics") "player" else "lyrics") }
+        PlayerTool(stringResource(R.string.player_output), Icons.Rounded.SpeakerGroup, false, compact, output)
+        PlayerTool(stringResource(R.string.player_queue), Icons.AutoMirrored.Rounded.QueueMusic, panel == "queue", compact) { setPanel(if (panel == "queue") "player" else "queue") }
+        PlayerTool(stringResource(R.string.player_sound), Icons.Rounded.Equalizer, false, compact, sound)
     }
 }
 
@@ -299,18 +309,18 @@ fun PlaybackButtons(vm: LumaViewModel, playback: PlaybackUi, compact: Boolean = 
     val playbackHeight = if (compact) 56.dp else 68.dp
     val shuffle: @Composable () -> Unit = {
         PlaybackModeButton(
-            Icons.Rounded.Shuffle, "シャッフル", if (playback.shuffle) "オン" else "オフ",
+            Icons.Rounded.Shuffle, stringResource(R.string.player_shuffle), if (playback.shuffle) stringResource(R.string.player_mode_on) else stringResource(R.string.player_mode_off),
             playback.shuffle, playback.canShuffle && playback.queue.size > 1, { vm.playback.shuffle() },
         )
     }
     val repeat: @Composable () -> Unit = {
         PlaybackModeButton(
             if (playback.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-            "リピート切替",
+            stringResource(R.string.player_repeat_cycle),
             when (playback.repeat) {
-                Player.REPEAT_MODE_ALL -> "全曲リピート"
-                Player.REPEAT_MODE_ONE -> "1曲リピート"
-                else -> "オフ"
+                Player.REPEAT_MODE_ALL -> stringResource(R.string.player_repeat_all)
+                Player.REPEAT_MODE_ONE -> stringResource(R.string.player_repeat_one)
+                else -> stringResource(R.string.player_mode_off)
             },
             playback.repeat != Player.REPEAT_MODE_OFF, playback.canRepeat, { vm.playback.repeat() },
         )
@@ -318,13 +328,13 @@ fun PlaybackButtons(vm: LumaViewModel, playback: PlaybackUi, compact: Boolean = 
     val transport: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier.height(playbackHeight), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton({ vm.playback.previousItem() }, enabled = playback.previousIndex != null) {
-                Icon(Icons.Rounded.SkipPrevious, "前の曲", Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), Modifier.size(34.dp))
             }
             IconButton(vm.playback::toggle, Modifier.size(if (compact) 56.dp else 64.dp)) {
-                Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) "一時停止" else "再生", Modifier.size(if (compact) 42.dp else 50.dp))
+                Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) stringResource(R.string.player_pause) else stringResource(R.string.player_play), Modifier.size(if (compact) 42.dp else 50.dp))
             }
             IconButton({ vm.playback.next() }, enabled = playback.nextIndex != null) {
-                Icon(Icons.Rounded.SkipNext, "次の曲", Modifier.size(34.dp))
+                Icon(Icons.Rounded.SkipNext, stringResource(R.string.player_next), Modifier.size(34.dp))
             }
         }
     }
@@ -374,23 +384,23 @@ private fun PlaybackModeButton(
 
 @Composable fun LyricsPanel(vm: LumaViewModel, track: Track?, position: Long, modifier: Modifier = Modifier) {
     var text by remember(track?.uri) { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var lyricsLoadFailed by remember(track?.uri) { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
-    LaunchedEffect(track?.uri) { if (track != null) { runCatching { vm.library.lyrics(track) }.onSuccess { text = it; error = null }.onFailure { error = it.localizedMessage } } }
+    LaunchedEffect(track?.uri) { if (track != null) { runCatching { vm.library.lyrics(track) }.onSuccess { text = it; lyricsLoadFailed = false }.onFailure { lyricsLoadFailed = true } } }
     val lines = remember(text) { parseLrc(text) }
     val current = lines.indexOfLast { (it.timeMs ?: Long.MAX_VALUE) <= position }
     val list = rememberLazyListState()
     val reducedMotion = LocalReducedMotion.current
     LaunchedEffect(current, reducedMotion) { if (current >= 0) { val index = (current - 1).coerceAtLeast(0); if (reducedMotion) list.scrollToItem(index) else list.animateScrollToItem(index) } }
     Column(modifier.fillMaxWidth()) {
-        TextButton({ draft = text; edit = true }, enabled = track != null) { Icon(Icons.Rounded.Edit, null); Text("歌詞を編集") }
-        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(error ?: "歌詞はまだありません。\nLRCファイルを曲と同じフォルダーに置くか、手動で追加できます。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        TextButton({ draft = text; edit = true }, enabled = track != null) { Icon(Icons.Rounded.Edit, null); Text(stringResource(R.string.player_lyrics_edit)) }
+        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(if (lyricsLoadFailed) R.string.player_lyrics_load_failed else R.string.player_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         else LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             itemsIndexed(lines) { index, line -> Text(line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = if (current == index || line.timeMs == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(.35f), modifier = Modifier.fillMaxWidth().clickable(enabled = line.timeMs != null) { line.timeMs?.let(vm.playback::seek) }) }
         }
     }
-    if (edit) AlertDialog(onDismissRequest = { edit = false }, title = { Text("歌詞 / LRC") }, text = { OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().height(300.dp), placeholder = { Text("[00:12.50]歌詞\nまたは通常のテキスト") }) }, confirmButton = { TextButton({ track?.let { selected -> vm.action { vm.library.saveLyrics(selected.uri, draft) } }; text = draft; edit = false }) { Text("保存") } }, dismissButton = { TextButton({ edit = false }) { Text("キャンセル") } })
+    if (edit) AlertDialog(onDismissRequest = { edit = false }, title = { Text(stringResource(R.string.player_lyrics_lrc)) }, text = { OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().height(300.dp), placeholder = { Text(stringResource(R.string.player_lyrics_example)) }) }, confirmButton = { TextButton({ track?.let { selected -> vm.action { vm.library.saveLyrics(selected.uri, draft) } }; text = draft; edit = false }) { Text(stringResource(R.string.player_lyrics_save)) } }, dismissButton = { TextButton({ edit = false }) { Text(stringResource(R.string.player_lyrics_cancel)) } })
 }
 
 @Composable internal fun QueuePanel(vm: LumaViewModel, playback: PlaybackUi, modifier: Modifier = Modifier) {
@@ -405,30 +415,30 @@ private fun PlaybackModeButton(
         item {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 TrackText(
-                    if (editOriginalOrder) "元の順序" else "次はこちら",
+                    if (editOriginalOrder) stringResource(R.string.player_queue_original) else stringResource(R.string.player_queue_up_next),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 )
                 if (playback.shuffle) {
                     TextButton({ editOriginalOrder = !editOriginalOrder }) {
-                        TrackText(if (editOriginalOrder) "再生順に戻る" else "元の順序を編集", style = MaterialTheme.typography.labelMedium)
+                        TrackText(if (editOriginalOrder) stringResource(R.string.player_queue_play_order) else stringResource(R.string.player_queue_edit_order), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
             if (editOriginalOrder) {
-                Text("シャッフル再生中", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                Text(stringResource(R.string.player_queue_shuffling), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
             } else if (playback.shuffle || playback.repeat == Player.REPEAT_MODE_ONE) {
                 val mode = when {
-                    playback.shuffle && playback.repeat == Player.REPEAT_MODE_ONE -> "シャッフル順 · 1曲リピート中"
-                    playback.shuffle -> "シャッフル順"
-                    else -> "1曲リピート中"
+                    playback.shuffle && playback.repeat == Player.REPEAT_MODE_ONE -> stringResource(R.string.player_queue_shuffle_repeat_one)
+                    playback.shuffle -> stringResource(R.string.player_queue_shuffle_order)
+                    else -> stringResource(R.string.player_queue_repeating_one)
                 }
                 Text(mode, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
             }
             if (!showPlaybackOrder) {
                 val nextTitle = playback.nextItem?.mediaMetadata?.title?.toString()
                 if (!nextTitle.isNullOrBlank()) {
-                    val label = if (playback.repeat == Player.REPEAT_MODE_ONE) "手動で次に進む曲" else "次に再生"
+                    val label = if (playback.repeat == Player.REPEAT_MODE_ONE) stringResource(R.string.player_queue_manual_next) else stringResource(R.string.player_queue_next)
                     TrackText("$label · $nextTitle", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
@@ -436,7 +446,7 @@ private fun PlaybackModeButton(
         if (showPlaybackOrder) {
             queueRows(vm, playback, listOf(playback.index) + upcoming, reorder = false)
             if (remaining.isNotEmpty()) {
-                item { Text("キュー内のほかの曲", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 12.dp)) }
+                item { Text(stringResource(R.string.player_queue_other), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 12.dp)) }
                 queueRows(vm, playback, remaining, reorder = false)
             }
         } else {
@@ -453,8 +463,8 @@ private fun LazyListScope.queueRows(vm: LumaViewModel, playback: PlaybackUi, ind
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val marker = when (index) {
-                playback.index -> "再生中"
-                playback.nextIndex -> if (playback.repeat == Player.REPEAT_MODE_ONE) "手動で次に進む曲" else "次に再生"
+                playback.index -> stringResource(R.string.player_queue_now_playing)
+                playback.nextIndex -> if (playback.repeat == Player.REPEAT_MODE_ONE) stringResource(R.string.player_queue_manual_next) else stringResource(R.string.player_queue_next)
                 else -> null
             }
             Column(Modifier.weight(1f)) {
@@ -464,10 +474,10 @@ private fun LazyListScope.queueRows(vm: LumaViewModel, playback: PlaybackUi, ind
             if (reorder) {
                 DragHandle(index, playback.queue.size, vm.playback::move)
                 IconButton({ vm.playback.move(index, index - 1) }, enabled = index > 0) {
-                    Icon(Icons.Rounded.ArrowUpward, "キューを上に移動")
+                    Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.player_queue_move_up))
                 }
             }
-            IconButton({ vm.playback.remove(index) }) { Icon(Icons.Rounded.Close, "キューから削除") }
+            IconButton({ vm.playback.remove(index) }) { Icon(Icons.Rounded.Close, stringResource(R.string.player_queue_remove)) }
         }
     }
 }

@@ -7,6 +7,8 @@ import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import jp.noppy.lumamusic.LumaApp
+import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.localizedText
 import jp.noppy.lumamusic.core.OutputMode
 import jp.noppy.lumamusic.data.*
 import jp.noppy.lumamusic.playback.PlaybackController
@@ -93,7 +95,7 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun action(block: suspend () -> Unit) { viewModelScope.launch { try { block() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; mutableMessage.value = e.localizedMessage ?: "操作に失敗しました" } } }
+    fun action(block: suspend () -> Unit) { viewModelScope.launch { try { block() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; mutableMessage.value = e.localizedMessage ?: app.localizedText(R.string.feedback_operation_failed) } } }
     fun dismissMessage() { mutableMessage.value = null }
     fun addFolder(uri: Uri) { action { library.addFolder(uri) } }
     fun removeFolder(folder: MusicFolder) { playback.pause(); action { library.removeFolder(folder) } }
@@ -134,38 +136,38 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
             browseTrack(tracks, index, openPlayer)
         } else {
             refreshHomeAt.value = SystemClock.elapsedRealtime()
-            feedbackEvents.trySend("この曲を読み込めません。音楽フォルダーを確認してください")
+            feedbackEvents.trySend(app.localizedText(R.string.feedback_unreadable_track))
         }
     }
 
     fun browseTrack(tracks: List<Track>, index: Int, openPlayer: () -> Unit) {
         if (playback.playFromBrowse(tracks, index)) openPlayer()
-        else feedbackEvents.trySend("再生できません。接続後にもう一度お試しください")
+        else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
     }
     fun playGroup(tracks: List<Track>, shuffle: Boolean?, openPlayer: () -> Unit) {
         if (playback.play(tracks, shuffle = shuffle)) openPlayer()
-        else feedbackEvents.trySend("再生できません。接続後にもう一度お試しください")
+        else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
     }
     fun quickShuffle(tracks: List<Track>, openPlayer: () -> Unit) {
         if (playback.quickShuffle(tracks)) openPlayer()
-        else feedbackEvents.trySend("再生できません。接続後にもう一度お試しください")
+        else feedbackEvents.trySend(app.localizedText(R.string.feedback_playback_unavailable))
     }
     fun enqueue(track: Track, next: Boolean) {
         playback.enqueue(track, next) { added ->
             feedbackEvents.trySend(when {
-                !added -> "キューに追加できませんでした"
-                next -> "次に再生します"
-                else -> "キューの最後に追加しました"
+                !added -> app.localizedText(R.string.feedback_queue_failed)
+                next -> app.localizedText(R.string.feedback_play_next)
+                else -> app.localizedText(R.string.feedback_queued)
             })
         }
     }
     fun addToPlaylist(track: Track, playlist: MusicPlaylist) = action {
         library.addToPlaylist(playlist.id, track.uri)
-        feedbackEvents.trySend("「${playlist.name}」に追加しました")
+        feedbackEvents.trySend(app.localizedText(R.string.feedback_playlist_added, playlist.name))
     }
     fun createPlaylistWithTrack(name: String, track: Track) = action {
         library.createPlaylistWithTrack(name, track.uri)
-        feedbackEvents.trySend("「${name.trim()}」を作成して曲を追加しました")
+        feedbackEvents.trySend(app.localizedText(R.string.feedback_playlist_created, name.trim()))
     }
     suspend fun ensureDetails(uri: String) { library.ensureDetails(uri) }
     fun mode(mode: OutputMode) { action { settings.mode(mode) } }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sleep_timer_title">Sleep Timer</string>
+    <string name="sleep_timer_off">Timer is off</string>
+    <string name="sleep_timer_track_active">Pauses when this track ends</string>
+    <string name="sleep_timer_deadline">Pauses at %1$s</string>
+    <string name="sleep_timer_remaining">%1$s left</string>
+    <plurals name="sleep_timer_preset">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="sleep_timer_custom_minutes">Custom time (minutes)</string>
+    <string name="sleep_timer_range">%1$d–%2$d minutes</string>
+    <string name="sleep_timer_set">Set timer</string>
+    <string name="sleep_timer_end_of_track">End of this track</string>
+    <string name="sleep_timer_end_of_track_hint">Switching tracks manually cancels this timer.</string>
+    <string name="sleep_timer_cancel">Cancel timer</string>
+    <string name="sleep_timer_error">Couldn’t change the timer. Try again.</string>
+</resources>

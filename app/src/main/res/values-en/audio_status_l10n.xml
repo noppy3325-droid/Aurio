@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_route_device_removed">Playback paused because the output device was disconnected</string>
+    <string name="audio_route_preference_removed">The selected device was disconnected. Output is now automatic.</string>
+    <string name="audio_route_device_missing">Device not found. Check its connection.</string>
+    <string name="audio_route_usb_removed">Playback paused because the USB audio route was disconnected</string>
+    <string name="audio_mixer_standard">Standard Android playback</string>
+    <string name="audio_mixer_standard_message">Using standard Android playback</string>
+    <string name="audio_mixer_api_unsupported">The mixer API is unsupported on this Android version</string>
+    <string name="audio_mixer_api_unknown">Couldn’t access the mixer API to confirm support</string>
+    <string name="audio_mixer_usb_bit_perfect">USB / BIT_PERFECT requested (actual output unconfirmed)</string>
+    <string name="audio_mixer_usb_matched">USB / Matching mixer format requested</string>
+    <string name="audio_mixer_config_changed">Settings changed. Actual output unconfirmed.</string>
+    <string name="audio_mixer_config_cleared">Mixer settings were cleared or changed</string>
+    <string name="audio_mixer_format_supported">Supported formats available (actual output unconfirmed)</string>
+    <string name="audio_mixer_format_not_supported">No supported format for this connection</string>
+    <string name="audio_mixer_could_not_apply">Couldn’t apply a matching mixer format. Using standard playback.</string>
+    <string name="audio_mixer_config_set">API setting applied. Actual output unconfirmed.</string>
+    <string name="audio_mixer_rejected">Mixer settings were rejected. Using standard playback.</string>
+    <string name="audio_mixer_unavailable">Mixer API unavailable: %1$s. Using standard playback.</string>
+    <string name="audio_output_usb_start_fallback">Couldn’t start audio with preferred USB settings. Switching to standard playback.</string>
+    <string name="audio_output_usb_retry_fallback">Couldn’t play audio with USB settings. Retrying with standard playback.</string>
+    <string name="audio_device_speaker">Built-in speaker</string>
+    <string name="audio_device_wired">Wired audio</string>
+    <string name="audio_device_bluetooth">Bluetooth</string>
+    <string name="audio_device_hdmi">HDMI</string>
+    <string name="audio_device_usb">USB Audio</string>
+    <string name="audio_device_android">Android Audio</string>
+    <string name="audio_device_description">%1$s · %2$s</string>
+    <string name="sound_analysis_waiting">Waiting for analysis</string>
+    <string name="sound_analysis_tag_priority">%1$s tag takes priority / %2$s</string>
+    <string name="sound_dsp_unsupported">Aurio DSP does not support this PCM format</string>
+    <string name="sound_analysis_failed">Couldn’t analyze the track</string>
+    <string name="sound_analysis_album_waiting">Waiting for analysis of every track on the album</string>
+    <string name="sound_analysis_album_estimate">Estimated album LUFS (weighted average of gated tracks)</string>
+    <string name="sound_analysis_no_profile">Waiting for analysis to measure tone and volume</string>
+    <string name="sound_analysis_completed">Full track analyzed / Estimated %1$.1f LUFS</string>
+    <string name="sound_analysis_partial">First 10 minutes analyzed / Estimated %1$.1f LUFS</string>
+    <string name="sound_analysis_completed_silent">Full track analyzed / Silent or insufficient audio</string>
+    <string name="sound_analysis_partial_silent">First 10 minutes analyzed / Silent or insufficient audio</string>
+    <string name="sound_analysis_current">Analyzing current track on this device…</string>
+</resources>

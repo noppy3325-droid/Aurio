@@ -225,7 +225,8 @@ internal fun PlayerSheet(
     standby: StandbyController,
     output: () -> Unit,
     sound: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSleepTimer: (() -> Unit)? = null,
 ) {
     val reducedMotion = LocalReducedMotion.current
     SideEffect { sheet.reducedMotion = reducedMotion }
@@ -253,7 +254,7 @@ internal fun PlayerSheet(
         }.playerSheetDrag(sheet, opening = null)
             .then(if (sheet.expanded) Modifier else Modifier.clearAndSetSemantics {})
         Box(panelModifier) {
-            PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene, miniSurface, wide, panel) { panel = it }
+            PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene, miniSurface, wide, panel, onSleepTimer) { panel = it }
             // The miniature text follows its starting plate before the expanded
             // information and transport become visible. Artwork stays in one layer.
             val compact = sheet.miniCompactness

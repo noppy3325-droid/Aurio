@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import jp.noppy.lumamusic.AurioActivity
 import jp.noppy.lumamusic.R
+import jp.noppy.lumamusic.localizedText
 
 internal object UpdateNotifier {
     private const val Channel = "aurio_software_updates"
@@ -30,14 +31,14 @@ internal object UpdateNotifier {
     fun show(context: Context, version: String): Boolean {
         if (!allowed(context)) return false
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(Channel, context.getString(R.string.update_notification_channel), NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(Channel, context.localizedText(R.string.update_notification_channel), NotificationManager.IMPORTANCE_LOW))
         val intent = Intent(context, AurioActivity::class.java).setAction(OpenAurioUpdate)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val destination = PendingIntent.getActivity(context, Notification, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, Channel)
             .setSmallIcon(R.drawable.ic_aurio_notification)
-            .setContentTitle(context.getString(R.string.update_notification_title, version))
-            .setContentText(context.getString(R.string.update_notification_open))
+            .setContentTitle(context.localizedText(R.string.update_notification_title, version))
+            .setContentText(context.localizedText(R.string.update_notification_open))
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(destination)

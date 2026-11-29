@@ -1,5 +1,6 @@
 package jp.noppy.lumamusic
 
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
@@ -13,6 +14,11 @@ import jp.noppy.lumamusic.update.OpenAurioUpdate
 class AurioActivity : ComponentActivity() {
     private val model by viewModels<LumaViewModel>()
     private lateinit var standby: StandbyController
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.localizedContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

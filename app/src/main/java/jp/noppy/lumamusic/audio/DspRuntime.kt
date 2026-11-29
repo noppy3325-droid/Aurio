@@ -1,9 +1,11 @@
 package jp.noppy.lumamusic.audio
 
+import androidx.annotation.StringRes
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.dsp.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,8 +25,9 @@ data class DspStatus(
     val applied: Boolean = false,
     val transitioning: Boolean = false,
     val gainDb: Double = 0.0,
-    val analysis: String = "解析待ち",
-    val error: String? = null,
+    val analysis: AudioMessage = AudioMessage(R.string.sound_analysis_waiting),
+    val analysisTag: String? = null,
+    @StringRes val error: Int? = null,
 )
 
 /** Publishes one coherent configuration to the audio thread, with no I/O in the PCM loop. */
@@ -34,11 +37,11 @@ object DspRuntime {
     val snapshot=AtomicReference(DspSnapshot())
     private var tags:Map<String,String> = emptyMap()
     private var rawAnalysis:TrackAnalysis?=null
-    private var analysisMessage="解析待ち"
+    private var analysisMessage = AudioMessage(R.string.sound_analysis_waiting)
     private val mutable=MutableStateFlow(DspStatus())
     val state=mutable.asStateFlow()
     @Synchronized fun settings(config: DspConfig) = publish(config.safe())
-    @Synchronized fun analysis(value:TrackAnalysis?,message:String) { rawAnalysis=value;analysisMessage=message;publish() }
+    @Synchronized fun analysis(value:TrackAnalysis?,message:AudioMessage) { rawAnalysis=value;analysisMessage=message;publish() }
     @Synchronized fun metadata(values:Map<String,String>) { tags=tags+values;publish() }
     private fun publish(config: DspConfig = snapshot.get().config) {
         val tag = if (config.normalizeEnabled) {
@@ -53,7 +56,7 @@ object DspRuntime {
             else DspSnapshot(config, value, it.revision + 1)
         }
         mutable.update {
-            it.copy(mode = config.mode, analysis = if (tag == null) analysisMessage else "${tag.kind}タグ優先 / $analysisMessage")
+            it.copy(mode = config.mode, analysis = analysisMessage, analysisTag = tag?.kind)
         }
     }
 
@@ -61,7 +64,7 @@ object DspRuntime {
         sourceUri = uri
         tags = emptyMap()
         mutable.update { it.copy(sampleRate = null, channels = null, processedFrames = 0, gainDb = 0.0) }
-        analysis(null, "解析待ち")
+        analysis(null, AudioMessage(R.string.sound_analysis_waiting))
     }
 
     fun audio(rate: Int, channels: Int, frames: Long, applied: Boolean, transitioning: Boolean, gain: Double) {
@@ -73,7 +76,7 @@ object DspRuntime {
         }
     }
 
-    fun unavailable(message: String) {
+    fun unavailable(@StringRes message: Int) {
         mutable.update {
             it.copy(applied = false, transitioning = false, sampleRate = null, channels = null,
                 processedFrames = 0, gainDb = 0.0, error = message)
@@ -81,7 +84,7 @@ object DspRuntime {
     }
 
     fun stopped() {
-        mutable.update { DspStatus(mode = it.mode, analysis = it.analysis) }
+        mutable.update { DspStatus(mode = it.mode, analysis = it.analysis, analysisTag = it.analysisTag) }
     }
 
     private val EmptyToneGains = List(10) { 0f }
@@ -99,7 +102,7 @@ class LumaAudioProcessor:BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat:AudioProcessor.AudioFormat):AudioProcessor.AudioFormat {
         if(inputAudioFormat.encoding!=C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..8 || inputAudioFormat.sampleRate<=0){
-            DspRuntime.unavailable("このPCM形式ではAurio DSPを利用できません")
+            DspRuntime.unavailable(R.string.sound_dsp_unsupported)
             return AudioProcessor.AudioFormat.NOT_SET
         }
         return inputAudioFormat // Remains active in Direct so switching never recreates the player.

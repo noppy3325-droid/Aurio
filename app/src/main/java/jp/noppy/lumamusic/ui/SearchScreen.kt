@@ -1,5 +1,11 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.annotation.StringRes
+
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,12 +51,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SearchKind(val label: String) {
-    All("すべて"),
-    Tracks("楽曲"),
-    Artists("アーティスト"),
-    Albums("アルバム"),
-    Playlists("プレイリスト"),
+private enum class SearchKind(@param:StringRes val label: Int) {
+    All(R.string.search_all),
+    Tracks(R.string.common_tracks),
+    Artists(R.string.common_artists),
+    Albums(R.string.common_albums),
+    Playlists(R.string.common_playlists),
 }
 
 @Composable
@@ -127,12 +133,12 @@ internal fun SearchScreen(
     }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        PageHeading("検索")
+        PageHeading(stringResource(R.string.common_search))
         SearchField(query, { query = it }, requester, { focused = it }, ::finishEditing)
         val found = results?.takeIf { it.first == query && query.isNotBlank() }?.second
         if (found != null && !found.isEmpty) {
-            ChoiceChips(SearchKind.entries.map(SearchKind::label), filter.label) { label ->
-                filter = SearchKind.entries.first { it.label == label }
+            ChoiceChips(SearchKind.entries, filter, SearchKind::label) {
+                filter = it
                 scope.launch { listState.scrollToItem(0) }
             }
         }
@@ -145,21 +151,21 @@ internal fun SearchScreen(
                     val inaccessible = folders.any { it.error != null } && tracks.isEmpty()
                     SearchMessage(
                         when {
-                            scan.running && tracks.isEmpty() -> "ライブラリを読み込み中"
-                            inaccessible -> "フォルダーにアクセスできません"
-                            noLibrary -> "音楽フォルダーが登録されていません"
-                            else -> "一致する項目がありません"
+                            scan.running && tracks.isEmpty() -> stringResource(R.string.search_loading)
+                            inaccessible -> stringResource(R.string.search_inaccessible)
+                            noLibrary -> stringResource(R.string.search_no_library)
+                            else -> stringResource(R.string.search_no_results)
                         },
                         when {
-                            scan.running && tracks.isEmpty() -> "読み込みが進むと、結果を表示します。"
-                            inaccessible -> "フォルダーを選び直してから検索してください。"
-                            noLibrary -> "端末内のフォルダーを追加すると、楽曲を検索できます。"
-                            else -> "曲名やアーティスト名の一部で検索できます。"
+                            scan.running && tracks.isEmpty() -> stringResource(R.string.search_loading_detail)
+                            inaccessible -> stringResource(R.string.search_inaccessible_detail)
+                            noLibrary -> stringResource(R.string.search_no_library_detail)
+                            else -> stringResource(R.string.search_no_results_detail)
                         },
                         when {
                             scan.running && tracks.isEmpty() -> null
-                            inaccessible || noLibrary -> "フォルダーを選ぶ"
-                            else -> "検索語を変える"
+                            inaccessible || noLibrary -> stringResource(R.string.search_pick_folder)
+                            else -> stringResource(R.string.search_change_query)
                         },
                     ) {
                         if (inaccessible || noLibrary) {
@@ -183,7 +189,7 @@ internal fun SearchScreen(
                 SearchKind.Playlists -> found.playlists.isEmpty()
             }
             if (filteredEmpty) item {
-                SearchMessage("一致する${filter.label}がありません", null, "すべての結果を表示") { filter = SearchKind.All }
+                SearchMessage(stringResource(R.string.search_no_category, stringResource(filter.label)), null, stringResource(R.string.search_show_all)) { filter = SearchKind.All }
             }
             if ((all || filter == SearchKind.Tracks) && found.tracks.isNotEmpty()) {
                 if (all) searchHeading(SearchKind.Tracks)
@@ -236,12 +242,13 @@ private fun SearchField(
     submit: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val description = stringResource(R.string.search_description)
     BasicTextField(
         value = query,
         onValueChange = change,
         modifier = Modifier.padding(horizontal = LumaSpacing.Page, vertical = 6.dp)
             .fillMaxWidth().focusRequester(requester).onFocusChanged { onFocus(it.isFocused) }
-            .semantics { contentDescription = "ライブラリを検索" },
+            .semantics { contentDescription = description },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -257,14 +264,14 @@ private fun SearchField(
                 Icon(Icons.Rounded.Search, null, Modifier.size(21.dp), tint = scheme.onSurfaceVariant)
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) TrackText(
-                        "楽曲、アーティスト、アルバムなど",
+                        stringResource(R.string.search_placeholder),
                         style = MaterialTheme.typography.bodyLarge,
                         color = scheme.onSurfaceVariant,
                     )
                     field()
                 }
                 if (query.isNotEmpty()) IconButton({ change("") }) {
-                    Icon(Icons.Rounded.Cancel, "検索をクリア", Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+                    Icon(Icons.Rounded.Cancel, stringResource(R.string.search_clear), Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
                 } else Spacer(Modifier.width(8.dp))
             }
         },
@@ -274,7 +281,7 @@ private fun SearchField(
 private fun LazyListScope.searchHeading(kind: SearchKind) {
     item(key = "heading:${kind.name}", contentType = "heading") {
         Text(
-            kind.label,
+            stringResource(kind.label),
             Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
         )

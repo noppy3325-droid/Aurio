@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="records_summary">Summary</string>
+    <string name="records_history">History</string>
+    <string name="records_back">Back</string>
+    <string name="records_title">Listening history</string>
+    <string name="records_clear">Clear</string>
+    <string name="records_history_library_empty">There’s no listening history for tracks in your library.</string>
+    <string name="records_history_empty">No listening history yet.</string>
+    <string name="records_summary_empty">Your most-played tracks will appear here as you listen.</string>
+    <string name="records_leaderboard">Top tracks</string>
+    <string name="records_order_play_count">By play count</string>
+    <string name="records_order_play_time">By listening time</string>
+    <string name="records_summary_no_tracks">Top tracks shows songs from your library.</string>
+    <string name="records_explanation">A play counts after you listen long enough. Listening time includes recorded durations.</string>
+    <string name="records_clear_title">Clear listening history</string>
+    <string name="records_clear_warning">This clears your listening history and totals. Your recommendations will change because they use this history.</string>
+    <string name="records_cancel">Cancel</string>
+    <string name="records_total_time">Total listening time</string>
+    <string name="records_plays">Plays</string>
+    <string name="records_tracks">Tracks played</string>
+    <string name="records_rank">#%1$d</string>
+    <string name="records_rank_stats">%1$s · %2$s</string>
+    <string name="records_duration_hours_minutes">%1$d hr %2$d min</string>
+    <string name="records_duration_minutes_seconds">%1$d min %2$d sec</string>
+    <string name="records_duration_seconds">%1$d sec</string>
+    <string name="records_duration_subsecond">Less than 1 sec</string>
+    <string name="records_duration_missing">Time not recorded</string>
+    <plurals name="records_play_count">
+        <item quantity="one">%1$d play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="records_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+</resources>

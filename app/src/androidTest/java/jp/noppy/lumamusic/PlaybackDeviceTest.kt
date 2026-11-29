@@ -108,7 +108,7 @@ class PlaybackDeviceTest {
             main {
                 assertNull(controller.playerError)
                 assertFalse(app.output.state.value.mixerApplied)
-                assertFalse(app.output.state.value.bitPerfect.contains("保証"))
+                assertFalse(app.output.state.value.bitPerfectVolumeRestricted)
                 Log.i("LumaDeviceTest", "48000: ${app.output.state.value}")
                 controller.pause()
             }

@@ -1,5 +1,13 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.compose.ui.res.pluralStringResource
+
+import androidx.annotation.StringRes
+
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -53,22 +61,22 @@ import jp.noppy.lumamusic.data.UserTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class LibraryCategory(val label: String, val icon: ImageVector) {
-    Songs("楽曲", Icons.Rounded.MusicNote),
-    Albums("アルバム", Icons.Rounded.Album),
-    Artists("アーティスト", Icons.Rounded.Person),
-    Folders("フォルダー", Icons.Rounded.Folder),
-    Favorites("お気に入り", Icons.Rounded.FavoriteBorder),
-    Genres("ジャンル", Icons.Rounded.LibraryMusic),
-    Playlists("プレイリスト", Icons.Rounded.PlaylistPlay),
+internal enum class LibraryCategory(@param:StringRes val label: Int, val icon: ImageVector) {
+    Songs(R.string.common_tracks, Icons.Rounded.MusicNote),
+    Albums(R.string.common_albums, Icons.Rounded.Album),
+    Artists(R.string.common_artists, Icons.Rounded.Person),
+    Folders(R.string.common_folders, Icons.Rounded.Folder),
+    Favorites(R.string.common_favorites, Icons.Rounded.FavoriteBorder),
+    Genres(R.string.common_genres, Icons.Rounded.LibraryMusic),
+    Playlists(R.string.common_playlists, Icons.Rounded.PlaylistPlay),
 }
 
 internal data class LibraryDetail(val category: LibraryCategory, val key: String, val name: String)
 
-private enum class TrackSort(val label: String) {
-    Newest("新しい順"),
-    Title("曲名順"),
-    Artist("アーティスト順"),
+private enum class TrackSort(@param:StringRes val label: Int) {
+    Newest(R.string.library_sort_newest),
+    Title(R.string.library_sort_title),
+    Artist(R.string.library_sort_artist),
 }
 
 private val albumOrder = compareBy(Track::discNumber, Track::trackNumber, Track::title)
@@ -83,10 +91,11 @@ private object ChipScrollBoundary : NestedScrollConnection {
 }
 
 @Composable
-internal fun ChoiceChips(
-    choices: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
+internal fun <T> ChoiceChips(
+    choices: List<T>,
+    selected: T,
+    label: (T) -> Int,
+    onSelect: (T) -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth()
@@ -95,16 +104,16 @@ internal fun ChoiceChips(
             .padding(horizontal = LumaSpacing.Page, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        choices.forEach { label ->
-            val chosen = label == selected
+        choices.forEach { choice ->
+            val chosen = choice == selected
             val scheme = MaterialTheme.colorScheme
             Box(
                 Modifier.heightIn(min = 48.dp)
-                    .selectable(chosen, onClick = { onSelect(label) }, role = Role.Tab),
+                    .selectable(chosen, onClick = { onSelect(choice) }, role = Role.Tab),
                 contentAlignment = Alignment.Center,
             ) {
                 TrackText(
-                    label,
+                    stringResource(label(choice)),
                     Modifier.clip(LumaShapes.Pill)
                         .background(scheme.onSurface.copy(alpha = if (chosen) .1f else .035f))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -187,15 +196,17 @@ internal fun LibraryScreen(
             .filter(String::isNotEmpty).distinct().sorted().toList()
     }
 
-    val scopeTracks = remember(category, detailKey, tracks, favorites, albums, tracksByParent, folderPath, byUri, playlistEntries) {
+    val missingTitle = stringResource(R.string.library_missing_track)
+    val missingDetail = stringResource(R.string.library_missing_detail)
+    val scopeTracks = remember(missingTitle, missingDetail, category, detailKey, tracks, favorites, albums, tracksByParent, folderPath, byUri, playlistEntries) {
         when {
             category == LibraryCategory.Favorites -> tracks.filter { it.uri in favorites }
             category == LibraryCategory.Albums && detailKey != null -> albums[detailKey].orEmpty().sortedWith(albumOrder)
             category == LibraryCategory.Artists && detailKey != null -> tracks.filter { it.artist == detailKey }
-            category == LibraryCategory.Genres && detailKey != null -> tracks.filter { it.genre.ifBlank { "未設定" } == detailKey }
+            category == LibraryCategory.Genres && detailKey != null -> tracks.filter { it.genre == detailKey }
             category == LibraryCategory.Folders && detailKey != null -> tracksByParent[folderPath].orEmpty()
             playlistId != null -> playlistEntries.map { entry ->
-                byUri[entry.trackUri] ?: Track(entry.trackUri, "見つからない曲", "フォルダーとアクセス権限を確認してください")
+                byUri[entry.trackUri] ?: Track(entry.trackUri, missingTitle, missingDetail)
             }
             else -> tracks
         }
@@ -222,25 +233,28 @@ internal fun LibraryScreen(
 
     Column(Modifier.fillMaxSize()) {
         PageHeading(
-            detailKey?.let { detailName } ?: if (isPlaylists) "プレイリスト" else "ライブラリ",
+            when {
+                category == LibraryCategory.Genres && detailKey == "" -> stringResource(R.string.common_unset_genre)
+                detailKey != null -> detailName
+                isPlaylists -> stringResource(R.string.common_playlists)
+                else -> stringResource(R.string.common_library)
+            },
             if (detailKey == null) null else ({ closeDetail() }),
         ) {
             if (detailKey == null && !isPlaylists) {
-                IconButton(addFolder) { Icon(Icons.Rounded.FolderOpen, "音楽フォルダーを追加", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                IconButton(settings) { Icon(Icons.Rounded.Tune, "設定", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(addFolder) { Icon(Icons.Rounded.FolderOpen, stringResource(R.string.library_add_music_folder), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(settings) { Icon(Icons.Rounded.Tune, stringResource(R.string.settings_title), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         if (detailKey == null && !isPlaylists) {
             val categories = LibraryCategory.entries.filter { it != LibraryCategory.Playlists }
-            ChoiceChips(categories.map(LibraryCategory::label), category.label) { label ->
-                category = categories.first { it.label == label }
-            }
+            ChoiceChips(categories, category, LibraryCategory::label) { category = it }
         }
         if (scan.running && initialDetail == null) {
             Row(Modifier.padding(horizontal = LumaSpacing.Page, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
                 Spacer(Modifier.width(8.dp))
-                TrackText("音楽を読み込み中 · ${scan.count}曲見つかりました", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TrackText(stringResource(R.string.library_scan_progress, scan.count), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         stateHolder.SaveableStateProvider("${category.name}:${detailKey.orEmpty()}:$folderPath") {
@@ -268,10 +282,11 @@ internal fun LibraryScreen(
                     }
                 }
                 detailKey == null && category in setOf(LibraryCategory.Artists, LibraryCategory.Genres, LibraryCategory.Folders, LibraryCategory.Playlists) -> {
-                    val groups = remember(category, tracks, folders, playlists) {
+                    val unsetGenre = stringResource(R.string.common_unset_genre)
+                    val groups = remember(category, tracks, folders, playlists, unsetGenre) {
                         when (category) {
                             LibraryCategory.Artists -> tracks.map(Track::artist).distinct().sorted().map { it to it }
-                            LibraryCategory.Genres -> tracks.map { it.genre.ifBlank { "未設定" } }.distinct().sorted().map { it to it }
+                            LibraryCategory.Genres -> tracks.map(Track::genre).distinct().sorted().map { it to it.ifBlank { unsetGenre } }
                             LibraryCategory.Folders -> folders.map { it.uri to it.name }
                             else -> playlists.map { it.id.toString() to it.name }
                         }
@@ -282,12 +297,12 @@ internal fun LibraryScreen(
                                 TextButton({ createPlaylist = true }) {
                                     Icon(Icons.Rounded.Add, null)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("プレイリストを作成")
+                                    Text(stringResource(R.string.library_create_playlist))
                                 }
                             }
                         }
                         if (groups.isEmpty()) item {
-                            Text("まだ項目がありません", Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.library_empty_category), Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         items(groups, key = { it.first }, contentType = { "category" }) { (key, name) ->
                             GroupRow(
@@ -311,11 +326,11 @@ internal fun LibraryScreen(
                         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             FilledTonalButton({ vm.playGroup(visible, shuffle = null, openPlayer) }, Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.PlayArrow, null)
-                                Text("再生")
+                                Text(stringResource(R.string.common_play))
                             }
                             FilledTonalButton({ vm.playGroup(visible, shuffle = true, openPlayer) }, Modifier.weight(1f)) {
                                 Icon(Icons.Rounded.Shuffle, null)
-                                Text("シャッフル", maxLines = 1)
+                                Text(stringResource(R.string.library_shuffle), maxLines = 1)
                             }
                         }
                     }
@@ -330,7 +345,7 @@ internal fun LibraryScreen(
                     item("track_count") {
                         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${visible.size}曲",
+                                pluralStringResource(R.plurals.library_track_count, visible.size, visible.size),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -338,17 +353,17 @@ internal fun LibraryScreen(
                             if (playlistId == null && category != LibraryCategory.Albums) {
                                 Box {
                                     IconButton({ showSort = true }) {
-                                        Icon(Icons.AutoMirrored.Rounded.Sort, "曲の並べ替え", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.library_sort_tracks), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     AurioMenu(showSort, { showSort = false }) {
                                         TrackSort.entries.forEach { option ->
                                             DropdownMenuItem(
-                                                text = { Text(option.label) },
+                                                text = { Text(stringResource(option.label)) },
                                                 onClick = {
                                                     sort = option
                                                     showSort = false
                                                 },
-                                                trailingIcon = if (sort == option) ({ Icon(Icons.Rounded.Check, "選択中", Modifier.size(20.dp)) }) else null,
+                                                trailingIcon = if (sort == option) ({ Icon(Icons.Rounded.Check, stringResource(R.string.library_selected), Modifier.size(20.dp)) }) else null,
                                             )
                                         }
                                     }
@@ -385,10 +400,10 @@ internal fun LibraryScreen(
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                                 DragHandle(index, playlistEntries.size, ::move)
-                                IconButton({ move(index, index - 1) }, enabled = index > 0) { Icon(Icons.Rounded.ArrowUpward, "曲を上へ") }
+                                IconButton({ move(index, index - 1) }, enabled = index > 0) { Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.library_move_up)) }
                                 IconButton({
                                     vm.action { vm.library.savePlaylistEntries(playlistId, playlistEntries.filterIndexed { i, _ -> i != index }) }
-                                }) { Icon(Icons.Rounded.RemoveCircleOutline, "プレイリストから削除") }
+                                }) { Icon(Icons.Rounded.RemoveCircleOutline, stringResource(R.string.library_playlist_remove)) }
                             }
                         }
                     }
@@ -398,12 +413,12 @@ internal fun LibraryScreen(
     }
     if (createPlaylist) AlertDialog(
         onDismissRequest = { createPlaylist = false },
-        title = { Text("新しいプレイリスト") },
-        text = { OutlinedTextField(playlistName, { playlistName = it }, label = { Text("名前") }, singleLine = true) },
+        title = { Text(stringResource(R.string.library_new_playlist)) },
+        text = { OutlinedTextField(playlistName, { playlistName = it }, label = { Text(stringResource(R.string.library_name)) }, singleLine = true) },
         confirmButton = {
-            TextButton({ vm.action { vm.library.createPlaylist(playlistName) }; createPlaylist = false; playlistName = "" }, enabled = playlistName.isNotBlank()) { Text("作成") }
+            TextButton({ vm.action { vm.library.createPlaylist(playlistName) }; createPlaylist = false; playlistName = "" }, enabled = playlistName.isNotBlank()) { Text(stringResource(R.string.library_create)) }
         },
-        dismissButton = { TextButton({ createPlaylist = false }) { Text("キャンセル") } },
+        dismissButton = { TextButton({ createPlaylist = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -413,7 +428,7 @@ internal fun PageHeading(title: String, onBack: (() -> Unit)? = null, actions: @
         Modifier.fillMaxWidth().padding(start = if (onBack == null) LumaSpacing.Page else 8.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "一覧に戻る") }
+        if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.library_back_to_list)) }
         TrackText(title, Modifier.weight(1f), if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall)
         actions()
     }
@@ -464,10 +479,10 @@ private fun LibraryEmpty(scanning: Boolean, folders: List<MusicFolder>, bottomCo
         Spacer(Modifier.height(16.dp))
         Text(
             when {
-                scanning -> "音楽を探しています"
-                errors.isNotEmpty() -> "フォルダーを確認してください"
-                folders.isEmpty() -> "音楽フォルダーを選ぶ"
-                else -> "音楽が見つかりませんでした"
+                scanning -> stringResource(R.string.library_scanning)
+                errors.isNotEmpty() -> stringResource(R.string.library_check_folder)
+                folders.isEmpty() -> stringResource(R.string.library_pick_folder)
+                else -> stringResource(R.string.library_music_missing)
             },
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
@@ -475,16 +490,16 @@ private fun LibraryEmpty(scanning: Boolean, folders: List<MusicFolder>, bottomCo
         Spacer(Modifier.height(6.dp))
         Text(
             when {
-                scanning -> "見つかった曲から順に表示します。"
+                scanning -> stringResource(R.string.library_scan_description)
                 errors.isNotEmpty() -> errors.joinToString("\n")
-                folders.isEmpty() -> "端末に保存した楽曲を追加できます。"
-                else -> "対応する音楽ファイルとアクセス権限を確認してください。"
+                folders.isEmpty() -> stringResource(R.string.library_pick_description)
+                else -> stringResource(R.string.library_music_missing_description)
             },
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (!scanning) TextButton(addFolder) { Text(if (folders.isEmpty()) "フォルダーを追加" else "フォルダーを選び直す") }
+        if (!scanning) TextButton(addFolder) { Text(if (folders.isEmpty()) stringResource(R.string.common_add_folder) else stringResource(R.string.library_reselect)) }
     }
 }
 
@@ -497,13 +512,13 @@ private fun AlbumHeader(visible: List<Track>, favorites: Set<String>, vm: LumaVi
         Spacer(Modifier.height(12.dp))
         TrackText(first.albumArtist.ifBlank { first.artist }, style = MaterialTheme.typography.titleMedium)
         TrackText(
-            listOf(first.year, first.genre, "${visible.size}曲", timeText(visible.sumOf(Track::duration))).filter(String::isNotBlank).joinToString(" · "),
+            listOf(first.year, first.genre, pluralStringResource(R.plurals.library_track_count, visible.size, visible.size), timeText(visible.sumOf(Track::duration))).filter(String::isNotBlank).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         val allFavorite = visible.all { it.uri in favorites }
         TextButton({ visible.filter { (it.uri in favorites) == allFavorite }.forEach { vm.favorite(it.uri) } }) {
-            Text(if (allFavorite) "アルバム全曲のお気に入りを解除" else "アルバム全曲をお気に入りに登録")
+            Text(if (allFavorite) stringResource(R.string.library_album_unfavorite) else stringResource(R.string.library_album_favorite))
         }
     }
 }
@@ -519,13 +534,14 @@ internal fun TrackRow(
     playing: Boolean = false,
 ) {
     LaunchedEffect(track.uri, track.modified, track.size, track.detailState) { vm.ensureDetails(track.uri) }
+    val trackStatus = stringResource(if (playing) R.string.library_playing else R.string.library_current_track)
     var menu by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf(false) }
     var creatingPlaylist by rememberSaveable { mutableStateOf(false) }
     var newPlaylist by rememberSaveable { mutableStateOf("") }
     Row(
         Modifier.fillMaxWidth().clip(LumaShapes.Artwork).clickable(onClick = onClick)
-            .semantics { if (current) stateDescription = if (playing) "再生中" else "現在の曲" }
+            .semantics { if (current) stateDescription = trackStatus }
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -542,27 +558,27 @@ internal fun TrackRow(
             }
             TrackText(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (favorite) Icon(Icons.Rounded.Favorite, "お気に入り", tint = Rose, modifier = Modifier.size(14.dp))
+        if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites), tint = Rose, modifier = Modifier.size(14.dp))
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, "曲の操作") }
+            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions)) }
             AurioMenu(menu, { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text(if (favorite) "お気に入りを解除" else "お気に入りに登録") },
+                    text = { Text(if (favorite) stringResource(R.string.library_unfavorite) else stringResource(R.string.library_favorite)) },
                     leadingIcon = { Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp)) },
                     onClick = { menu = false; onFavorite() },
                 )
                 DropdownMenuItem(
-                    text = { Text("次に再生") },
+                    text = { Text(stringResource(R.string.library_play_next)) },
                     leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
                     onClick = { menu = false; vm.enqueue(track, true) },
                 )
                 DropdownMenuItem(
-                    text = { Text("キューの最後に追加") },
+                    text = { Text(stringResource(R.string.library_enqueue)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, Modifier.size(20.dp)) },
                     onClick = { menu = false; vm.enqueue(track, false) },
                 )
                 DropdownMenuItem(
-                    text = { Text("プレイリストに追加") },
+                    text = { Text(stringResource(R.string.library_add_to_playlist)) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, Modifier.size(20.dp)) },
                     onClick = { menu = false; addTo = true },
                 )
@@ -571,12 +587,12 @@ internal fun TrackRow(
     }
     if (addTo) AlertDialog(
         onDismissRequest = { addTo = false },
-        title = { Text("プレイリストに追加") },
+        title = { Text(stringResource(R.string.library_add_to_playlist)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 TextButton({ addTo = false; creatingPlaylist = true }) {
                     Icon(Icons.Rounded.Add, null)
-                    Text("新しいプレイリスト")
+                    Text(stringResource(R.string.library_new_playlist))
                 }
                 playlists.forEach { list ->
                     TextButton({
@@ -586,20 +602,20 @@ internal fun TrackRow(
                 }
             }
         },
-        confirmButton = { TextButton({ addTo = false }) { Text("閉じる") } },
+        confirmButton = { TextButton({ addTo = false }) { Text(stringResource(R.string.common_close)) } },
     )
     if (creatingPlaylist) AlertDialog(
         onDismissRequest = { creatingPlaylist = false; newPlaylist = "" },
-        title = { Text("新しいプレイリスト") },
-        text = { OutlinedTextField(newPlaylist, { newPlaylist = it }, label = { Text("名前") }, singleLine = true) },
+        title = { Text(stringResource(R.string.library_new_playlist)) },
+        text = { OutlinedTextField(newPlaylist, { newPlaylist = it }, label = { Text(stringResource(R.string.library_name)) }, singleLine = true) },
         confirmButton = {
             TextButton({
                 vm.createPlaylistWithTrack(newPlaylist, track)
                 creatingPlaylist = false
                 newPlaylist = ""
-            }, enabled = newPlaylist.isNotBlank()) { Text("作成して追加") }
+            }, enabled = newPlaylist.isNotBlank()) { Text(stringResource(R.string.library_create_and_add)) }
         },
-        dismissButton = { TextButton({ creatingPlaylist = false; newPlaylist = "" }) { Text("キャンセル") } },
+        dismissButton = { TextButton({ creatingPlaylist = false; newPlaylist = "" }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -611,7 +627,7 @@ internal fun TrackRow(
     var rename by remember { mutableStateOf(false) }
     var name by remember(playlist.name) { mutableStateOf(playlist.name) }
     playlist.cover?.let { Artwork(it, playlist.name, Modifier.padding(top = 12.dp).size(100.dp)) }
-    Row { TextButton({ rename = true }) { Text("名前を変更") }; TextButton({ coverPicker.launch(arrayOf("image/*")) }) { Text("カバー") }; TextButton({ vm.action { vm.library.dao.clearPlaylist(playlist.id); vm.library.dao.deletePlaylist(playlist.id) }; onDeleted() }) { Text("削除") } }
-    if (rename) AlertDialog(onDismissRequest = { rename = false }, title = { Text("プレイリスト名") }, text = { OutlinedTextField(name, { name = it }) }, confirmButton = { TextButton({ vm.action { vm.library.dao.playlist(playlist.copy(name = name.trim())) }; rename = false }, enabled = name.isNotBlank()) { Text("保存") } })
+    Row { TextButton({ rename = true }) { Text(stringResource(R.string.library_rename)) }; TextButton({ coverPicker.launch(arrayOf("image/*")) }) { Text(stringResource(R.string.library_cover)) }; TextButton({ vm.action { vm.library.dao.clearPlaylist(playlist.id); vm.library.dao.deletePlaylist(playlist.id) }; onDeleted() }) { Text(stringResource(R.string.library_delete)) } }
+    if (rename) AlertDialog(onDismissRequest = { rename = false }, title = { Text(stringResource(R.string.library_playlist_name)) }, text = { OutlinedTextField(name, { name = it }) }, confirmButton = { TextButton({ vm.action { vm.library.dao.playlist(playlist.copy(name = name.trim())) }; rename = false }, enabled = name.isNotBlank()) { Text(stringResource(R.string.library_save)) } })
 }
 

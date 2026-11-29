@@ -1,5 +1,8 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.compose.ui.res.stringResource
+import jp.noppy.lumamusic.R
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -381,7 +384,7 @@ private fun PlayerArtworkSceneLayer(
             val hero = scene.hero
             if (hero != null) {
                 Image(
-                    hero, title?.let { "アルバムアート: " + it }, Modifier.fillMaxSize(),
+                    hero, title?.let { stringResource(R.string.track_artwork_description, it) }, Modifier.fillMaxSize(),
                     alignment = if (wide) Alignment.Center else Alignment.TopCenter,
                     contentScale = ContentScale.Crop,
                     alpha = heroAlpha,

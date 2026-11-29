@@ -1,0 +1,22 @@
+<resources>
+    <string name="feedback_operation_failed">The action failed</string>
+    <string name="feedback_unreadable_track">Can\'t read this track. Check its music folder.</string>
+    <string name="feedback_playback_unavailable">Playback is unavailable. Try again once connected.</string>
+    <string name="feedback_queue_failed">Couldn\'t add the track to the queue</string>
+    <string name="feedback_play_next">Playing next</string>
+    <string name="feedback_queued">Added to the end of the queue</string>
+    <string name="feedback_playlist_added">Added to “%1$s”</string>
+    <string name="feedback_playlist_created">Created “%1$s” and added the track</string>
+    <string name="folder_open_failed">Couldn\'t open the folder</string>
+    <string name="folder_add_failed">Couldn\'t add the folder</string>
+    <string name="folder_access_denied">Access was lost. Add the folder again.</string>
+    <string name="folder_read_failed">Couldn\'t read the folder</string>
+    <string name="folder_tag_failed">Some tags couldn\'t be read. You can scan again.</string>
+    <string name="folder_scan_cancelled">Scan canceled. Tracks already found are still available.</string>
+    <string name="folder_scan_failed">Scan failed. Tracks already found are still available.</string>
+    <string name="folder_list_failed">Couldn\'t list the folder</string>
+    <string name="folder_details_failed">Couldn\'t read details for “%1$s”</string>
+    <string name="playback_no_track">Choose a track</string>
+    <string name="playback_connection_failed">Couldn\'t connect to playback</string>
+    <string name="playback_disconnected">Playback disconnected</string>
+</resources>

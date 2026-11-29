@@ -6,9 +6,11 @@ import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.os.Handler
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.MixerOption
 import jp.noppy.lumamusic.core.PcmSpec
-internal data class MixerResult(val applied: Boolean, val bitPerfect: String, val message: String?)
+internal data class MixerResult(val applied: Boolean, @StringRes val bitPerfect: Int, val message: AudioMessage?)
 
 @RequiresApi(34)
 internal class MixerApi34(
@@ -24,7 +26,7 @@ internal class MixerApi34(
         return try {
             val supported = audio.getSupportedMixerAttributes(target)
             val candidates = supported.map { MixerOption(PcmSpec(it.format.sampleRate, it.format.channelCount, it.format.encoding), it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) }
-            val support = if (candidates.any { it.bitPerfect }) "対応形式あり（動作未確認）" else "この接続で対応形式なし"
+            val support = if (candidates.any { it.bitPerfect }) R.string.audio_mixer_format_supported else R.string.audio_mixer_format_not_supported
             val choice = engine.select(spec, candidates, unchanged)
             val attribute = choice?.let { chosen -> supported.firstOrNull { candidate ->
                 PcmSpec(candidate.format.sampleRate, candidate.format.channelCount, candidate.format.encoding) == chosen.spec &&
@@ -33,24 +35,24 @@ internal class MixerApi34(
             } }
             if (attribute == null) {
                 clear()
-                MixerResult(false, support, "一致するミキサー形式を適用できないため通常再生します")
+                MixerResult(false, support, AudioMessage(R.string.audio_mixer_could_not_apply))
             } else if (selected == attribute && device?.id == target.id && audio.getPreferredMixerAttributes(attributes, target) == attribute) {
-                MixerResult(true, if (choice.bitPerfect) "API設定済み・実出力未確認" else support, null)
+                MixerResult(true, if (choice.bitPerfect) R.string.audio_mixer_config_set else support, null)
             } else {
                 clear()
                 val accepted = audio.setPreferredMixerAttributes(attributes, target, attribute)
                 if (accepted && audio.getPreferredMixerAttributes(attributes, target) == attribute) {
                     device = target; selected = attribute
-                    MixerResult(true, if (choice.bitPerfect) "API設定済み・実出力未確認" else support, null)
+                    MixerResult(true, if (choice.bitPerfect) R.string.audio_mixer_config_set else support, null)
                 } else {
                     audio.clearPreferredMixerAttributes(attributes, target)
-                    MixerResult(false, support, "ミキサー設定が受理されなかったため通常再生します")
+                    MixerResult(false, support, AudioMessage(R.string.audio_mixer_rejected))
                 }
             }
         } catch (e: RuntimeException) {
             runCatching { audio.clearPreferredMixerAttributes(attributes, target) }
             clear()
-            MixerResult(false, "未確認", "ミキサーAPIを利用できません: ${e.localizedMessage}。通常再生します")
+            MixerResult(false, R.string.audio_output_unconfirmed, AudioMessage(R.string.audio_mixer_unavailable, listOf(e.localizedMessage ?: e.javaClass.simpleName)))
         }
     }
     fun clear() {

@@ -1,5 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,7 +40,7 @@ val Ink = LumaColors.Dark
     val seed = title.hashCode()
     val hue = ((seed.toLong() and 0xffff) % 360).toFloat()
     Box(modifier.clip(RoundedCornerShape(radius.dp)).background(Brush.linearGradient(listOf(Color.hsl(hue, .35f, .32f), Color.hsl((hue + 65) % 360, .45f, .13f)))), contentAlignment = Alignment.Center) {
-        if (uri != null) AsyncImage(uri, "アルバムアート: $title", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (uri != null) AsyncImage(uri, stringResource(R.string.track_artwork_description, title), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(.34f), tint = Color.White.copy(.5f))
     }
 }

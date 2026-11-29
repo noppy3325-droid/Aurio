@@ -43,7 +43,12 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 
-enum class GlassQuality(val label: String) { HIGH("高品質"), BALANCED("バランス"), REDUCED("軽量"), OFF("オフ") }
+enum class GlassQuality(@param:androidx.annotation.StringRes val label: Int) {
+    HIGH(jp.noppy.lumamusic.R.string.settings_glass_high),
+    BALANCED(jp.noppy.lumamusic.R.string.settings_glass_balanced),
+    REDUCED(jp.noppy.lumamusic.R.string.settings_glass_reduced),
+    OFF(jp.noppy.lumamusic.R.string.settings_glass_off),
+}
 
 internal data class GlassEffects(
     val blur: Boolean = true,

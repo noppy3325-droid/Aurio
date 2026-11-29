@@ -20,7 +20,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,6 +43,7 @@ private const val DailyMs = 24 * 60 * 60_000L
 
 internal enum class CheckPhase { Idle, Checking, UpToDate, Available, Failed }
 internal enum class TransferPhase { Idle, Downloading, Verifying, Ready, Cancelled, Failed }
+internal enum class NoticeDeferral { Postponed, Skipped }
 internal enum class UpdateProblem { Network, RateLimit, Release, Compatibility, Storage, Integrity, Wifi }
 
 internal data class UpdateState(
@@ -56,6 +59,8 @@ internal data class UpdateState(
     val transferProblem: UpdateProblem? = null,
     val bytes: Long = 0,
     val noticeVersion: String? = null,
+    val noticeDeferral: NoticeDeferral? = null,
+    val installRequested: Boolean = false,
 ) {
     val transferring: Boolean get() = transfer == TransferPhase.Downloading || transfer == TransferPhase.Verifying
 }
@@ -115,6 +120,7 @@ internal class UpdateManager(private val context: Context) {
         if (!operations.tryLock()) return true
         try {
             load()
+            if (sessionBusy() || state.value.installRequested) return true
             val current = state.value
             val now = System.currentTimeMillis()
             if (!manual && (!current.autoCheck || now - current.lastChecked in 0 until CheckIntervalMs)) return true
@@ -191,14 +197,9 @@ internal class UpdateManager(private val context: Context) {
         mutableState.update { it.copy(wifiOnly = enabled) }
     }
 
-    fun postpone(skip: Boolean) = changeSettings {
-        val version = state.value.candidate?.versionName ?: return@changeSettings
-        prefs.edit()
-            .putString(if (skip) "skipped" else "postponed", version)
-            .putLong("notice_after", if (skip) 0 else System.currentTimeMillis() + DailyMs)
-            .apply()
-        updateNotice()
-        UpdateNotifier.cancel(context)
+    fun postpone(skip: Boolean) {
+        val version = state.value.candidate?.versionName ?: return
+        changeSettings { deferNotice(version, skip) }
     }
 
     fun needsMobileConfirmation(): Boolean = !state.value.wifiOnly && !isWifi()
@@ -251,24 +252,29 @@ internal class UpdateManager(private val context: Context) {
 
     fun cancelDownload() { transferJob.get()?.cancel() }
 
-    fun install(savePlayback: suspend () -> Unit) {
+    fun install(expectedDigest: String, savePlayback: suspend () -> Unit) {
+        if (mutableState.getAndUpdate { it.copy(installRequested = true) }.installRequested) return
         scope.launch {
-            if (!operations.tryLock()) return@launch
             try {
-                load()
-                val current = state.value
-                val candidate = current.candidate ?: return@launch
-                if (current.transfer == TransferPhase.Ready && !sessionBusy()) {
-                    installer.start(verified, candidate, savePlayback)
+                operations.withLock {
+                    load()
+                    if (sessionBusy()) return@withLock
+                    val current = state.value
+                    val candidate = current.candidate
+                    if (candidate != null && candidate.sha256 == expectedDigest && current.transfer == TransferPhase.Ready) {
+                        installer.start(verified, candidate, savePlayback)
+                    } else {
+                        installer.reportUpdateChanged()
+                    }
                 }
             } finally {
-                operations.unlock()
+                mutableState.update { it.copy(installRequested = false) }
             }
         }
     }
 
     private fun sessionBusy(): Boolean = when (installer.state.value) {
-        InstallState.Preparing, InstallState.AwaitingUserAction, InstallState.Installing -> true
+        InstallState.Preparing, InstallState.AwaitingUserAction, InstallState.Confirming, InstallState.Installing -> true
         else -> false
     }
 
@@ -289,7 +295,7 @@ internal class UpdateManager(private val context: Context) {
         val ready = candidate != null && prefs.getString("verified", null) == candidate.sha256 && verified.length() == candidate.size
         partial.delete()
         if (!ready) clearVerified()
-        mutableState.value = UpdateState(
+        val storedState = UpdateState(
             autoCheck = prefs.getBoolean("auto", false),
             notifications = prefs.getBoolean("notifications", false),
             wifiOnly = prefs.getBoolean("wifi", true),
@@ -299,6 +305,7 @@ internal class UpdateManager(private val context: Context) {
             check = if (candidate != null) CheckPhase.Available else if (checked > 0) CheckPhase.UpToDate else CheckPhase.Idle,
             transfer = if (ready) TransferPhase.Ready else TransferPhase.Idle,
         )
+        mutableState.update { storedState.copy(installRequested = it.installRequested) }
         if (state.value.autoCheck) scheduleChecks()
         updateNotice()
         initialized = true
@@ -313,13 +320,36 @@ internal class UpdateManager(private val context: Context) {
     }
 
     @Synchronized
-    private fun updateNotice() {
+    private fun deferNotice(version: String, skip: Boolean) {
+        val edit = prefs.edit()
+            .putString(if (skip) "skipped" else "postponed", version)
+        if (!skip) {
+            edit.putLong("notice_after", System.currentTimeMillis() + DailyMs)
+            if (prefs.getString("notified", null) == version) edit.remove("notified")
+        }
+        edit.apply()
         val current = state.value
-        val version = current.candidate?.versionName
-        val show = version != null && prefs.getString("skipped", null) != version &&
-            !(prefs.getString("postponed", null) == version && prefs.getLong("notice_after", 0) > System.currentTimeMillis())
-        mutableState.update { it.copy(noticeVersion = version.takeIf { show }) }
-        if (show && current.notifications && prefs.getString("notified", null) != version &&
+        if (current.notifications && current.candidate?.versionName == version) UpdateNotifier.cancel(context)
+        updateNotice()
+    }
+
+    @Synchronized
+    private fun updateNotice() {
+        val skipped = prefs.getString("skipped", null)
+        val postponed = prefs.getString("postponed", null)
+        val deferActive = prefs.getLong("notice_after", 0) > System.currentTimeMillis()
+        val current = mutableState.updateAndGet { state ->
+            val version = state.candidate?.versionName
+            val deferral = when {
+                version == null -> null
+                version == skipped -> NoticeDeferral.Skipped
+                version == postponed && deferActive -> NoticeDeferral.Postponed
+                else -> null
+            }
+            state.copy(noticeVersion = version.takeIf { deferral == null }, noticeDeferral = deferral)
+        }
+        val version = current.noticeVersion
+        if (version != null && current.notifications && prefs.getString("notified", null) != version &&
             UpdateNotifier.show(context, version)
         ) prefs.edit().putString("notified", version).apply()
     }

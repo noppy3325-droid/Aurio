@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_route_device_removed">出力機器が外れたため一時停止しました</string>
+    <string name="audio_route_preference_removed">選んだ機器が外れたため自動に戻しました</string>
+    <string name="audio_route_device_missing">機器が見つかりません。接続を確認してください</string>
+    <string name="audio_route_usb_removed">USBの出力経路が外れたため一時停止しました</string>
+    <string name="audio_mixer_standard">Android標準音声再生</string>
+    <string name="audio_mixer_standard_message">Android標準音声再生を使用します</string>
+    <string name="audio_mixer_api_unsupported">このOSではAPI非対応</string>
+    <string name="audio_mixer_api_unknown">ミキサーAPI利用不可・未確認</string>
+    <string name="audio_mixer_usb_bit_perfect">USB / BIT_PERFECT API設定（実出力未確認）</string>
+    <string name="audio_mixer_usb_matched">USB / 形式一致のミキサー希望設定済み</string>
+    <string name="audio_mixer_config_changed">設定変更・実出力未確認</string>
+    <string name="audio_mixer_config_cleared">ミキサー設定が解除または変更されました</string>
+    <string name="audio_mixer_format_supported">対応形式あり（動作未確認）</string>
+    <string name="audio_mixer_format_not_supported">この接続で対応形式なし</string>
+    <string name="audio_mixer_could_not_apply">一致するミキサー形式を適用できないため通常再生します</string>
+    <string name="audio_mixer_config_set">API設定済み・実出力未確認</string>
+    <string name="audio_mixer_rejected">ミキサー設定が受理されなかったため通常再生します</string>
+    <string name="audio_mixer_unavailable">ミキサーAPIを利用できません: %1$s。通常再生します</string>
+    <string name="audio_output_usb_start_fallback">USB優先設定で出力を開始できません。通常再生に戻します</string>
+    <string name="audio_output_usb_retry_fallback">USB設定で再生できなかったため通常再生で再試行します</string>
+    <string name="audio_device_speaker">本体スピーカー</string>
+    <string name="audio_device_wired">有線オーディオ</string>
+    <string name="audio_device_bluetooth">Bluetooth</string>
+    <string name="audio_device_hdmi">HDMI</string>
+    <string name="audio_device_usb">USB Audio</string>
+    <string name="audio_device_android">Android Audio</string>
+    <string name="audio_device_description">%1$s ・ %2$s</string>
+    <string name="sound_analysis_waiting">解析待ち</string>
+    <string name="sound_analysis_tag_priority">%1$sタグ優先 / %2$s</string>
+    <string name="sound_dsp_unsupported">このPCM形式ではAurio DSPを利用できません</string>
+    <string name="sound_analysis_failed">解析できませんでした</string>
+    <string name="sound_analysis_album_waiting">アルバム解析待ち（全曲の完了が必要）</string>
+    <string name="sound_analysis_album_estimate">アルバム推定LUFS（曲別ゲートの加重平均）</string>
+    <string name="sound_analysis_no_profile">解析待ち（音色・音量を推測しません）</string>
+    <string name="sound_analysis_completed">全曲解析 / 推定 %1$.1f LUFS</string>
+    <string name="sound_analysis_partial">先頭10分まで解析 / 推定 %1$.1f LUFS</string>
+    <string name="sound_analysis_completed_silent">全曲解析 / 無音・測定不足</string>
+    <string name="sound_analysis_partial_silent">先頭10分まで解析 / 無音・測定不足</string>
+    <string name="sound_analysis_current">現在曲を端末内で解析中…</string>
+</resources>

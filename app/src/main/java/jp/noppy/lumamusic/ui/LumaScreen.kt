@@ -82,6 +82,7 @@ import kotlin.math.roundToInt
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showUpdate by rememberSaveable { mutableStateOf(false) }
     var showSound by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showOutput by remember { mutableStateOf(false) }
     var dockHeightPx by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
@@ -209,7 +210,8 @@ import kotlin.math.roundToInt
                     )
                     showSettings -> Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                         SettingsScreen(vm, prefs, folders, { picker.launch(null) }, { showOutput = true }, openSound,
-                            updates = { showUpdate = true }, close = { showSettings = false })
+                            updates = { showUpdate = true }, close = { showSettings = false },
+                            sleepTimer = { showSleepTimer = true })
                     }
                     else -> {
                         val bottomContentPadding = with(LocalDensity.current) { dockHeightPx.toDp() } + LumaDock.ListClearance
@@ -289,7 +291,11 @@ import kotlin.math.roundToInt
                         })
                         if (playback.mediaId != null) {
                             tabState.SaveableStateProvider("player-overlay") {
-                                PlayerSheet(sheet, vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite }, standby, { showOutput = true }, openSound, Modifier.matchParentSize())
+                                PlayerSheet(
+                                    sheet, vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite },
+                                    standby, { showOutput = true }, openSound, Modifier.matchParentSize(),
+                                    onSleepTimer = { showSleepTimer = true },
+                                )
                             }
                         }
                         shuffleRipple?.let { origin ->
@@ -308,10 +314,11 @@ import kotlin.math.roundToInt
                     LaunchedEffect(Unit) { vm.refreshOutputs() }
                     AudioOutputPanel(output, selected, playback.playing, vm::selectOutput) { showOutput = false }
                 }
+                if (showSleepTimer) SleepTimerSheet(vm.playback) { showSleepTimer = false }
                 val error = message ?: playback.error ?: scan.message.takeIf { !scan.running }
                 if (error != null) {
                     var dismissed by remember(error) { mutableStateOf(false) }
-                    if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true; vm.dismissMessage() }, title = { Text("確認してください") }, text = { Text(error, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton({ dismissed = true; vm.dismissMessage() }) { Text("閉じる") } })
+                    if (!dismissed) AlertDialog(onDismissRequest = { dismissed = true; vm.dismissMessage() }, title = { Text(stringResource(R.string.common_confirm)) }, text = { Text(error, Modifier.verticalScroll(rememberScrollState())) }, confirmButton = { TextButton({ dismissed = true; vm.dismissMessage() }) { Text(stringResource(R.string.common_close)) } })
                 }
             }
         }
@@ -363,14 +370,14 @@ import kotlin.math.roundToInt
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
     val fixed = audio.isVolumeFixed
     if (bitPerfect || fixed) {
-        val label = if (bitPerfect) "USBビットパーフェクト設定中 · 音量は出力機器で調整" else "この出力の音量は出力機器で調整"
+        val label = if (bitPerfect) stringResource(R.string.volume_bit_perfect) else stringResource(R.string.volume_external)
         Text(label, Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.labelSmall)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.VolumeDown, null)
             LumaSlider(volume, { volume = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.toInt(), 0) },
-                range = 0f..max.toFloat().coerceAtLeast(1f), modifier = Modifier.weight(1f), label = "音量")
-            Icon(Icons.Rounded.VolumeUp, "音量")
+                range = 0f..max.toFloat().coerceAtLeast(1f), modifier = Modifier.weight(1f), label = stringResource(R.string.common_volume))
+            Icon(Icons.Rounded.VolumeUp, stringResource(R.string.common_volume))
         }
     }
 }

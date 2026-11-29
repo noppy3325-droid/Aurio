@@ -1,5 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
@@ -81,6 +85,8 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
     var heldSince by remember { mutableStateOf<Long?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var focused by remember { mutableStateOf(false) }
+    val description = stringResource(R.string.shuffle_all)
+    val confirmAction = stringResource(R.string.shuffle_confirm_accessibility)
     var confirming by remember(enabled) { mutableStateOf(false) }
     val lensVisible by remember { derivedStateOf { heldSince != null || progress > 0f || focused } }
     val scheme = MaterialTheme.colorScheme
@@ -131,9 +137,9 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
         modifier.size(LibraryShuffleTouchSize)
             .then(holdGesture)
             .semantics {
-                contentDescription = "全曲シャッフル"
+                contentDescription = description
                 role = Role.Button
-                if (enabled) onClick(label = "再生を確認") { confirming = true; true } else disabled()
+                if (enabled) onClick(label = confirmAction) { confirming = true; true } else disabled()
             }
             .onKeyEvent { event ->
                 val key = event.key
@@ -181,11 +187,11 @@ internal fun LibraryShuffleButton(enabled: Boolean, modifier: Modifier = Modifie
 
     if (enabled && confirming) AlertDialog(
         onDismissRequest = { confirming = false },
-        title = { Text("全曲をシャッフルしますか？") },
+        title = { Text(stringResource(R.string.shuffle_confirm_title)) },
         confirmButton = {
-            TextButton({ confirming = false; latestShuffle() }) { Text("再生") }
+            TextButton({ confirming = false; latestShuffle() }) { Text(stringResource(R.string.common_play)) }
         },
-        dismissButton = { TextButton({ confirming = false }) { Text("キャンセル") } },
+        dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

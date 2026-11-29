@@ -17,12 +17,15 @@
     <string name="update_download">Download</string>
     <string name="update_retry_download">Retry download</string>
     <string name="update_later">Later</string>
+    <string name="update_postponed">Update reminders are hidden for 24 hours.</string>
     <string name="update_skip">Skip this version</string>
+    <string name="update_skipped">Reminders for this version are hidden.</string>
     <string name="update_unknown_sources">Allow app installs from Aurio in device settings to continue.</string>
     <string name="update_device_settings">Open device settings</string>
     <string name="update_preparing">Preparing the installation</string>
     <string name="update_open_confirmation">Open Android confirmation</string>
     <string name="update_installing">Confirm the installation in Android.</string>
+    <string name="update_processing">Android is processing the installation</string>
     <string name="update_install_cancelled">Installation cancelled. You can keep using the current version of Aurio.</string>
     <string name="update_installed">Aurio updated to %1$s.</string>
     <string name="update_auto_check">Check for updates automatically</string>
@@ -45,6 +48,7 @@
     <string name="update_problem_playback">The playback position could not be saved. Wait a moment and retry.</string>
     <string name="update_problem_conflict">Finish the other installation and retry.</string>
     <string name="update_problem_install">Installation did not finish. You can keep using the current version of Aurio.</string>
+    <string name="update_problem_changed">The update file has changed. Download the update and try installing again.</string>
     <string name="update_available_short">Update %1$s available</string>
     <string name="update_notification_channel">Software updates</string>
     <string name="update_notification_title">Aurio %1$s is available</string>

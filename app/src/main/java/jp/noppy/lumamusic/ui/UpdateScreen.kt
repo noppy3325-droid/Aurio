@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +51,7 @@ import jp.noppy.lumamusic.update.AurioReleasesUrl
 import jp.noppy.lumamusic.update.CheckPhase
 import jp.noppy.lumamusic.update.InstallFailure
 import jp.noppy.lumamusic.update.InstallState
+import jp.noppy.lumamusic.update.NoticeDeferral
 import jp.noppy.lumamusic.update.TransferPhase
 import jp.noppy.lumamusic.update.UpdateManager
 import jp.noppy.lumamusic.update.UpdateNotifier
@@ -66,35 +68,53 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
     val install by installer.state.collectAsStateWithLifecycle()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     var confirmMobile by rememberSaveable { mutableStateOf(false) }
-    var confirmInstall by rememberSaveable { mutableStateOf(false) }
-    var installingFromHere by remember { mutableStateOf(false) }
+    var confirmInstall by rememberSaveable { mutableStateOf<String?>(null) }
+    var installTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var permissionTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var installingFromHere by rememberSaveable { mutableStateOf(false) }
     var externalError by remember { mutableStateOf(false) }
+    var installLaunchError by remember { mutableStateOf(false) }
+    val requestInstall = { digest: String ->
+        installTarget = digest
+        installingFromHere = true
+        installLaunchError = false
+        updates.install(digest, savePlayback)
+    }
+    val installPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // Settings does not define an activity result; check the actual permission again.
+        val target = permissionTarget
+        permissionTarget = null
+        if (target != null && installer.canInstall()) requestInstall(target)
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) updates.setNotifications(true)
     }
     val launchExternal = { intent: Intent ->
-        try {
+        externalError = !launchSafely {
             activity?.startActivity(intent)
-            externalError = activity == null
-        } catch (_: ActivityNotFoundException) {
-            externalError = true
-        } catch (_: SecurityException) {
-            externalError = true
+            activity != null
         }
     }
     val openConfirmation = {
-        installer.confirmationIntent()?.let(launchExternal)
         installingFromHere = false
+        installLaunchError = !launchSafely {
+            activity?.let { host -> installer.launchConfirmation(host::startActivity) } == true
+        }
     }
     LaunchedEffect(install, lifecycle, installingFromHere) {
         if (installingFromHere && install == InstallState.AwaitingUserAction && lifecycle == Lifecycle.State.RESUMED) {
             openConfirmation()
         }
     }
-    val busy = install == InstallState.Preparing || install == InstallState.Installing || install == InstallState.AwaitingUserAction
+    val busy = state.installRequested || install == InstallState.Preparing ||
+        install == InstallState.Installing || install == InstallState.AwaitingUserAction || install == InstallState.Confirming
+    val showInstall = install != InstallState.Idle || state.installRequested
     val candidate = state.candidate
-    val lastChecked = remember(state.lastChecked) {
-        state.lastChecked.takeIf { it > 0 }?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+    val locale = LocalConfiguration.current.locales[0]
+    val lastChecked = remember(state.lastChecked, locale) {
+        state.lastChecked.takeIf { it > 0 }?.let {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(it))
+        }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -117,72 +137,110 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                 }
             }
 
-            if (candidate != null) SettingsGroup {
-                val size = Formatter.formatFileSize(context, candidate.size)
-                Text(stringResource(R.string.update_notification_title, candidate.versionName), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.update_size, size))
-                if (candidate.notes.isNotBlank()) {
-                    Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.titleSmall)
-                    Text(candidate.notes, style = MaterialTheme.typography.bodyMedium)
-                }
-                when (state.transfer) {
-                    TransferPhase.Downloading -> {
-                        val progress = (state.bytes.toDouble() / candidate.size).toFloat().coerceIn(0f, 1f)
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.update_received, Formatter.formatFileSize(context, state.bytes), size))
-                        TextButton(updates::cancelDownload) { Text(stringResource(R.string.update_cancel)) }
+            if (candidate != null || showInstall) SettingsGroup {
+                if (candidate != null) {
+                    val size = Formatter.formatFileSize(context, candidate.size)
+                    Text(stringResource(R.string.update_notification_title, candidate.versionName), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.update_size, size))
+                    if (candidate.notes.isNotBlank()) {
+                        Text(stringResource(R.string.update_notes), style = MaterialTheme.typography.titleSmall)
+                        Text(candidate.notes, style = MaterialTheme.typography.bodyMedium)
                     }
-                    TransferPhase.Verifying -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.update_verifying))
-                        TextButton(updates::cancelDownload) { Text(stringResource(R.string.update_cancel)) }
-                    }
-                    TransferPhase.Ready -> {
-                        Button({ confirmInstall = true }, enabled = !busy && state.check != CheckPhase.Checking) {
-                            Text(stringResource(R.string.update_install))
+                    when (state.transfer) {
+                        TransferPhase.Downloading -> {
+                            val progress = (state.bytes.toDouble() / candidate.size).toFloat().coerceIn(0f, 1f)
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.update_received, Formatter.formatFileSize(context, state.bytes), size))
+                            TextButton(updates::cancelDownload) { Text(stringResource(R.string.update_cancel)) }
+                        }
+                        TransferPhase.Verifying -> {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.update_verifying))
+                            TextButton(updates::cancelDownload) { Text(stringResource(R.string.update_cancel)) }
+                        }
+                        TransferPhase.Ready -> {
+                            Button({ confirmInstall = candidate.sha256 }, enabled = !busy && install != InstallState.AwaitingPermission) {
+                                Text(stringResource(R.string.update_install))
+                            }
+                        }
+                        TransferPhase.Idle, TransferPhase.Cancelled, TransferPhase.Failed -> {
+                            if (state.transfer == TransferPhase.Failed) Text(stringResource(updateProblemText(state.transferProblem)),
+                                color = MaterialTheme.colorScheme.error)
+                            if (state.transfer == TransferPhase.Cancelled) Text(stringResource(R.string.update_download_cancelled))
+                            Button(
+                                onClick = {
+                                    if (updates.needsMobileConfirmation()) confirmMobile = true
+                                    else updates.download(mobileConfirmed = false)
+                                },
+                                enabled = state.check != CheckPhase.Checking && !busy,
+                            ) {
+                                Text(stringResource(if (state.transfer == TransferPhase.Idle) R.string.update_download else R.string.update_retry_download))
+                            }
                         }
                     }
-                    TransferPhase.Idle, TransferPhase.Cancelled, TransferPhase.Failed -> {
-                        if (state.transfer == TransferPhase.Failed) Text(stringResource(updateProblemText(state.transferProblem)),
-                            color = MaterialTheme.colorScheme.error)
-                        if (state.transfer == TransferPhase.Cancelled) Text(stringResource(R.string.update_download_cancelled))
-                        Button(
-                            onClick = {
-                                if (updates.needsMobileConfirmation()) confirmMobile = true
-                                else updates.download(mobileConfirmed = false)
-                            },
-                            enabled = state.check != CheckPhase.Checking && !busy,
-                        ) {
-                            Text(stringResource(if (state.transfer == TransferPhase.Idle) R.string.update_download else R.string.update_retry_download))
-                        }
-                    }
                 }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ updates.postpone(skip = false) }) { Text(stringResource(R.string.update_later)) }
-                    TextButton({ updates.postpone(skip = true) }) { Text(stringResource(R.string.update_skip)) }
-                }
-            }
 
-            if (install != InstallState.Idle) SettingsGroup {
-                when (val result = install) {
+                when (val result = if (state.installRequested) InstallState.Preparing else install) {
                     InstallState.Idle -> Unit
                     InstallState.AwaitingPermission -> {
                         Text(stringResource(R.string.update_unknown_sources))
-                        TextButton({ launchExternal(installer.permissionIntent()) }) { Text(stringResource(R.string.update_device_settings)) }
-                        TextButton(installer::cancel) { Text(stringResource(R.string.update_cancel)) }
+                        TextButton({
+                            permissionTarget = installTarget
+                            installLaunchError = !launchSafely {
+                                installPermission.launch(installer.permissionIntent())
+                                true
+                            }
+                            if (installLaunchError) permissionTarget = null
+                        }) { Text(stringResource(R.string.update_device_settings)) }
+                        TextButton({
+                            installTarget = null
+                            installingFromHere = false
+                            installLaunchError = false
+                            installer.cancel()
+                        }) { Text(stringResource(R.string.update_cancel)) }
                     }
-                    InstallState.Preparing -> Text(stringResource(R.string.update_preparing))
+                    InstallState.Preparing -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.update_preparing))
+                    }
                     InstallState.AwaitingUserAction -> {
                         TextButton(openConfirmation) { Text(stringResource(R.string.update_open_confirmation)) }
                         TextButton(installer::cancel) { Text(stringResource(R.string.update_cancel)) }
                     }
-                    InstallState.Installing -> {
+                    InstallState.Confirming -> {
                         Text(stringResource(R.string.update_installing))
-                        if (externalError) TextButton(installer::cancel) { Text(stringResource(R.string.update_cancel)) }
+                        TextButton(installer::cancel) { Text(stringResource(R.string.update_cancel)) }
+                    }
+                    InstallState.Installing -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.update_processing))
+                        TextButton(installer::cancel) { Text(stringResource(R.string.update_cancel)) }
                     }
                     InstallState.Cancelled -> Text(stringResource(R.string.update_install_cancelled))
                     is InstallState.Succeeded -> Text(stringResource(R.string.update_installed, updates.currentVersion))
                     is InstallState.Failed -> Text(stringResource(installFailureText(result.reason)), color = MaterialTheme.colorScheme.error)
+                }
+                if (installLaunchError && (install == InstallState.AwaitingPermission || install == InstallState.AwaitingUserAction)) {
+                    Text(stringResource(R.string.update_cannot_open), color = MaterialTheme.colorScheme.error)
+                }
+                if (candidate != null) {
+                    when (state.noticeDeferral) {
+                        NoticeDeferral.Postponed -> Text(stringResource(R.string.update_postponed))
+                        NoticeDeferral.Skipped -> Text(stringResource(R.string.update_skipped))
+                        null -> Unit
+                    }
+                    if (state.noticeDeferral != NoticeDeferral.Skipped) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.noticeDeferral == null) {
+                                TextButton({ updates.postpone(skip = false) }, enabled = !busy) {
+                                    Text(stringResource(R.string.update_later))
+                                }
+                            }
+                            TextButton({ updates.postpone(skip = true) }, enabled = !busy) {
+                                Text(stringResource(R.string.update_skip))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -219,18 +277,17 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
         },
         dismissButton = { TextButton({ confirmMobile = false }) { Text(stringResource(R.string.update_cancel)) } },
     )
-    if (candidate != null && confirmInstall) AlertDialog(
-        onDismissRequest = { confirmInstall = false },
+    if (candidate != null && confirmInstall == candidate.sha256) AlertDialog(
+        onDismissRequest = { confirmInstall = null },
         title = { Text(stringResource(R.string.update_install_title, candidate.versionName)) },
         text = { Text(stringResource(R.string.update_install_explanation)) },
         confirmButton = {
             TextButton({
-                confirmInstall = false
-                installingFromHere = true
-                updates.install(savePlayback)
+                confirmInstall = null
+                requestInstall(candidate.sha256)
             }) { Text(stringResource(R.string.update_install)) }
         },
-        dismissButton = { TextButton({ confirmInstall = false }) { Text(stringResource(R.string.update_cancel)) } },
+        dismissButton = { TextButton({ confirmInstall = null }) { Text(stringResource(R.string.update_cancel)) } },
     )
 }
 
@@ -255,6 +312,14 @@ private fun updateProblemText(problem: UpdateProblem?): Int = when (problem) {
     UpdateProblem.Network, null -> R.string.update_problem_network
 }
 
+private inline fun launchSafely(action: () -> Boolean): Boolean = try {
+    action()
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
 private fun installFailureText(failure: InstallFailure): Int = when (failure) {
     InstallFailure.INVALID_APK -> R.string.update_problem_integrity
     InstallFailure.SAVE_PLAYBACK -> R.string.update_problem_playback
@@ -263,4 +328,5 @@ private fun installFailureText(failure: InstallFailure): Int = when (failure) {
     InstallFailure.CONFLICT -> R.string.update_problem_conflict
     InstallFailure.INCOMPATIBLE -> R.string.update_problem_compatibility
     InstallFailure.INTERRUPTED, InstallFailure.SYSTEM -> R.string.update_problem_install
+    InstallFailure.UPDATE_CHANGED -> R.string.update_problem_changed
 }

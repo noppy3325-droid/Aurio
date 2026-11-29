@@ -18,12 +18,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Preferences
 import jp.noppy.lumamusic.data.Track
@@ -110,7 +112,7 @@ internal fun VinylStandbyScreen(
                             }
                             Column(Modifier.weight(1f - leftWeight).fillMaxHeight()) {
                                 Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    PlayerGlassButton(Icons.Rounded.Close, "スタンバイを終了", standby::exit)
+                                    PlayerGlassButton(Icons.Rounded.Close, stringResource(R.string.player_standby_exit), standby::exit)
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         if (prefs.clock) {
                                             val pattern = remember { DateTimeFormatter.ofPattern("HH:mm") }
@@ -118,10 +120,10 @@ internal fun VinylStandbyScreen(
                                         }
                                     }
                                     Box {
-                                        PlayerGlassButton(Icons.Rounded.MoreHoriz, "スタンバイメニュー", { menu = true }, active = menu)
+                                        PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_standby_menu), { menu = true }, active = menu)
                                         AurioMenu(menu, { menu = false }) {
                                             DropdownMenuItem(
-                                                text = { Text("明るさ切替") },
+                                                text = { Text(stringResource(R.string.player_standby_brightness)) },
                                                 leadingIcon = { Icon(Icons.Rounded.Brightness4, null) },
                                                 onClick = { dimmed = !dimmed; menu = false },
                                             )

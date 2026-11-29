@@ -86,11 +86,11 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("ホーム", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+                Text(stringResource(R.string.common_home), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
                 TextButton({ recordsTab = RecordsTab.Summary }) {
                     Icon(Icons.Rounded.BarChart, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("再生記録")
+                    Text(stringResource(R.string.common_listening_records))
                 }
             }
         }
@@ -103,34 +103,34 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
         }
         if (tracks.isEmpty() || displayedFeed.ready && featured.isEmpty()) {
             item(key = "empty-home") {
-                EmptyHome("音楽をはじめよう", "音楽フォルダーを追加すると曲が並びます。")
-                TextButton(addFolder, Modifier.padding(horizontal = 24.dp)) { Icon(Icons.Rounded.CreateNewFolder, null); Spacer(Modifier.width(8.dp)); Text("フォルダーを追加") }
+                EmptyHome(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_detail))
+                TextButton(addFolder, Modifier.padding(horizontal = 24.dp)) { Icon(Icons.Rounded.CreateNewFolder, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.common_add_folder)) }
             }
         }
         if (featured.isNotEmpty()) {
             item(key = "featured") {
-                HomeShelf(if (displayedFeed.personalized) "あなたへのおすすめ" else "あなたの音楽から", featured, featuredList, 190.dp, vm, openPlayer)
+                HomeShelf(if (displayedFeed.personalized) stringResource(R.string.home_personalized) else stringResource(R.string.home_library_picks), featured, featuredList, 190.dp, vm, openPlayer)
             }
         }
         if (frequent.isNotEmpty()) {
             item(key = "frequent") {
-                HomeShelf("よく聴く曲", frequent, frequentList, 134.dp, vm, openPlayer)
+                HomeShelf(stringResource(R.string.home_frequent), frequent, frequentList, 134.dp, vm, openPlayer)
             }
         }
         if (rediscover.isNotEmpty()) {
             item(key = "rediscover") {
-                HomeShelf("久しぶりに聴きたい曲", rediscover, rediscoverList, 134.dp, vm, openPlayer)
+                HomeShelf(stringResource(R.string.home_rediscover), rediscover, rediscoverList, 134.dp, vm, openPlayer)
             }
         }
         if (tracks.isNotEmpty() || history.isNotEmpty()) {
             item(key = "recent") {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("最近再生した曲", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    TextButton({ recordsTab = RecordsTab.History }) { Text("すべて見る") }
+                    Text(stringResource(R.string.home_recent), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    TextButton({ recordsTab = RecordsTab.History }) { Text(stringResource(R.string.common_view_all)) }
                 }
             }
             if (history.isEmpty()) item {
-                Text("再生履歴はここに表示されます。", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_history_empty), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(recent, key = { it.first.id }) { (_, track) ->
                 Box(Modifier.padding(horizontal = 24.dp)) { TrackRow(track, track.uri in favorites, { vm.browseTrack(listOf(track), 0, openPlayer) }, { vm.favorite(track.uri) }, vm, playlists, playback.mediaId == track.uri, playback.playing) }

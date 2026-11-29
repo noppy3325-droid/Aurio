@@ -1,5 +1,11 @@
 package jp.noppy.lumamusic.ui
 
+import androidx.annotation.StringRes
+
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,6 +96,9 @@ import kotlin.math.sin
     surfaceOpacity: Float,
     tracks: @Composable BoxScope.() -> Unit,
 ) {
+    val previousLabel = stringResource(R.string.common_previous)
+    val nextLabel = stringResource(R.string.common_next)
+    val progressDescription = stringResource(R.string.dock_playback_progress)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val reduced = LocalReducedMotion.current
@@ -102,18 +111,18 @@ import kotlin.math.sin
         ) {
             Box(
                 Modifier.weight(1f).fillMaxHeight().clipToBounds().then(trackGesture)
-                    .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = "プレイヤーを開く", onClick = open)
+                    .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = stringResource(R.string.dock_open_player), onClick = open)
                     .semantics {
                         customActions = buildList {
-                            if (playback.previousItem != null) add(CustomAccessibilityAction("前の曲", previous))
-                            if (playback.nextItem != null) add(CustomAccessibilityAction("次の曲", next))
+                            if (playback.previousItem != null) add(CustomAccessibilityAction(previousLabel, previous))
+                            if (playback.nextItem != null) add(CustomAccessibilityAction(nextLabel, next))
                         }
                     },
                 content = tracks,
             )
-            IconButton(toggle) { Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) "一時停止" else "再生", Modifier.size(27.dp)) }
+            IconButton(toggle) { Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playback.playing) stringResource(R.string.common_pause) else stringResource(R.string.common_play), Modifier.size(27.dp)) }
             if (compact < LumaDock.MiniNextHideAt) {
-                IconButton({ next() }, enabled = playback.nextItem != null) { Icon(Icons.Rounded.SkipNext, "次の曲", Modifier.size(27.dp)) }
+                IconButton({ next() }, enabled = playback.nextItem != null) { Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(27.dp)) }
             }
         }
         if (playback.duration > 0) {
@@ -125,7 +134,7 @@ import kotlin.math.sin
                     .padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
                     .fillMaxWidth().height(2.dp)
                     .progressSemantics(fraction)
-                    .semantics { contentDescription = "再生の進み具合" },
+                    .semantics { contentDescription = progressDescription },
             ) {
                 val corner = CornerRadius(size.height / 2f)
                 drawRoundRect(ink.copy(alpha = .16f), cornerRadius = corner)
@@ -139,13 +148,13 @@ import kotlin.math.sin
     }
 }
 
-internal data class LumaTab(val key: String, val label: String, val icon: ImageVector)
+internal data class LumaTab(val key: String, @param:StringRes val label: Int, val icon: ImageVector)
 
 internal val LumaTabs = listOf(
-    LumaTab("home", "ホーム", AurioTabIcons.Home),
-    LumaTab("library", "ライブラリ", AurioTabIcons.Library),
-    LumaTab("search", "検索", AurioTabIcons.Search),
-    LumaTab("playlists", "プレイリスト", AurioTabIcons.Playlists),
+    LumaTab("home", R.string.common_home, AurioTabIcons.Home),
+    LumaTab("library", R.string.common_library, AurioTabIcons.Library),
+    LumaTab("search", R.string.common_search, AurioTabIcons.Search),
+    LumaTab("playlists", R.string.common_playlists, AurioTabIcons.Playlists),
 )
 
 private val NavigationShadow = Shadow(radius = 14.dp, color = Color.Black.copy(alpha = .08f))
@@ -450,12 +459,12 @@ private fun Modifier.positionNavigationLens(
         verticalArrangement = Arrangement.Center,
     ) {
         val labelsVisible = compact < .97f
-        Icon(tab.icon, if (labelsVisible) null else tab.label, Modifier.size(22.dp), tint = tint)
+        Icon(tab.icon, if (labelsVisible) null else stringResource(tab.label), Modifier.size(22.dp), tint = tint)
         if (labelsVisible) {
             val labelStyle = MaterialTheme.typography.labelSmall
             val labelHeight = with(LocalDensity.current) { labelStyle.lineHeight.toDp() } + 2.dp
             Box(Modifier.height(lerp(labelHeight, 0.dp, compact)).clipToBounds(), contentAlignment = Alignment.BottomCenter) {
-                Text(tab.label, Modifier.graphicsLayer { alpha = 1f - compact }, style = labelStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, color = tint)
+                Text(stringResource(tab.label), Modifier.graphicsLayer { alpha = 1f - compact }, style = labelStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, color = tint)
             }
         }
     }

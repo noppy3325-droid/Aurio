@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import androidx.annotation.MainThread
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -31,13 +33,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal enum class InstallFailure { INVALID_APK, SAVE_PLAYBACK, STORAGE, BLOCKED, CONFLICT, INCOMPATIBLE, INTERRUPTED, SYSTEM }
+internal enum class InstallFailure {
+    INVALID_APK, SAVE_PLAYBACK, STORAGE, BLOCKED, CONFLICT, INCOMPATIBLE, INTERRUPTED, SYSTEM, UPDATE_CHANGED,
+}
 
 internal sealed interface InstallState {
     data object Idle : InstallState
     data object AwaitingPermission : InstallState
     data object Preparing : InstallState
     data object AwaitingUserAction : InstallState
+    data object Confirming : InstallState
     data object Installing : InstallState
     data object Cancelled : InstallState
     data class Succeeded(val versionCode: Long) : InstallState
@@ -65,6 +70,12 @@ internal class UpdateInstaller(context: Context) {
         mutex.withLock { refreshLocked() }
     }
 
+    suspend fun reportUpdateChanged() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (readSession() == null) finish(InstallState.Failed(InstallFailure.UPDATE_CHANGED))
+        }
+    }
+
     suspend fun start(file: File, candidate: UpdateCandidate, savePlayback: suspend () -> Unit) {
         if (!startRequested.compareAndSet(false, true)) return
         try {
@@ -88,7 +99,7 @@ internal class UpdateInstaller(context: Context) {
             ApkVerifier.verify(app, file, candidate)
             // Process death before recording the ID can leave an uncommitted session behind.
             for (session in packageInstaller.mySessions) {
-                if (!session.isCommitted && session.appPackageName == app.packageName) abandon(session.sessionId)
+                if (!session.isSealed && session.appPackageName == app.packageName) abandon(session.sessionId)
             }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(app.packageName)
@@ -138,24 +149,30 @@ internal class UpdateInstaller(context: Context) {
             finishUncommitted(sessionId, result)
         } catch (_: IOException) {
             finishUncommitted(sessionId, InstallState.Failed(InstallFailure.STORAGE))
-        } catch (_: RuntimeException) {
+        } catch (failure: RuntimeException) {
+            Log.w("AurioUpdate", "Android could not start the install session", failure)
             finishUncommitted(sessionId, InstallState.Failed(InstallFailure.SYSTEM))
         }
     }
 
-    fun confirmationIntent(): Intent? {
-        val pending = confirmation.get() ?: return null
-        if (pending.handedOff || !confirmation.compareAndSet(pending, pending.copy(handedOff = true))) return null
-        scope.launch {
-            mutex.withLock {
-                val session = readSession()
-                if (session?.id == pending.sessionId && session.phase == Phase.AWAITING) {
-                    writeSession(session.copy(phase = Phase.HANDED_OFF))
-                    mutableState.value = InstallState.Installing
+    @MainThread
+    fun launchConfirmation(launch: (Intent) -> Unit): Boolean {
+        val pending = confirmation.get()?.takeUnless { it.handedOff } ?: return false
+        // A launch exception leaves the system Intent available for a new attempt.
+        launch(Intent(pending.intent))
+        val handedOff = pending.copy(handedOff = true)
+        if (confirmation.compareAndSet(pending, handedOff)) {
+            scope.launch {
+                mutex.withLock {
+                    val session = readSession()
+                    if (confirmation.get() == handedOff && session?.id == pending.sessionId && session.phase == Phase.AWAITING) {
+                        writeSession(session.copy(phase = Phase.HANDED_OFF))
+                        mutableState.value = InstallState.Confirming
+                    }
                 }
             }
         }
-        return Intent(pending.intent)
+        return true
     }
 
     fun cancel() {
@@ -166,9 +183,12 @@ internal class UpdateInstaller(context: Context) {
                     if (mutableState.value == InstallState.AwaitingPermission) finish(InstallState.Cancelled)
                     return@withLock
                 }
-                if (session.phase == Phase.AWAITING || session.phase == Phase.HANDED_OFF) {
-                    if (abandon(session.id)) finish(InstallState.Cancelled)
-                    else refreshLocked()
+                if (session.phase != Phase.REPORTED_SUCCESS) {
+                    when {
+                        installedVersion() == session.versionCode -> finish(InstallState.Succeeded(session.versionCode))
+                        abandon(session.id) -> finish(InstallState.Cancelled)
+                        else -> refreshLocked()
+                    }
                 }
             }
         }
@@ -226,6 +246,7 @@ internal class UpdateInstaller(context: Context) {
                 PackageInstaller.STATUS_FAILURE, PackageInstaller.STATUS_FAILURE_TIMEOUT -> {
                     finish(InstallState.Failed(InstallFailure.SYSTEM))
                 }
+                else -> finishUncommitted(session.id, InstallState.Failed(InstallFailure.SYSTEM))
             }
         }
     }
@@ -253,12 +274,14 @@ internal class UpdateInstaller(context: Context) {
         val hasConfirmation = confirmation.get()?.let { it.sessionId == session.id && !it.handedOff } == true
         when {
             info == null -> finish(InstallState.Failed(InstallFailure.INTERRUPTED))
-            !info.isCommitted -> finishUncommitted(session.id, InstallState.Failed(InstallFailure.INTERRUPTED))
+            // commit() seals synchronously. Android reports committed only after its worker validates the APK.
+            !info.isSealed -> finishUncommitted(session.id, InstallState.Failed(InstallFailure.INTERRUPTED))
             session.phase == Phase.AWAITING && confirmation.get() == null -> {
                 // The system's confirmation Intent cannot be recovered after process death.
                 finishUncommitted(session.id, InstallState.Failed(InstallFailure.INTERRUPTED))
             }
             hasConfirmation -> mutableState.value = InstallState.AwaitingUserAction
+            session.phase == Phase.HANDED_OFF || session.phase == Phase.AWAITING -> mutableState.value = InstallState.Confirming
             else -> mutableState.value = InstallState.Installing
         }
     }
@@ -271,6 +294,8 @@ internal class UpdateInstaller(context: Context) {
         packageInstaller.abandonSession(id)
         true
     } catch (_: SecurityException) {
+        packageInstaller.getSessionInfo(id) == null
+    } catch (_: IllegalStateException) {
         packageInstaller.getSessionInfo(id) == null
     }
 

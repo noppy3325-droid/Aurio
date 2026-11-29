@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.StringRes
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.OutputMode
 import jp.noppy.lumamusic.core.PcmSpec
 import jp.noppy.lumamusic.core.unchangedPcm
@@ -18,7 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-private const val STANDARD_PLAYBACK = "Android標準音声再生"
 private const val ROUTE_SETTLE_MS = 3_000L
 
 data class OutputState(
@@ -26,12 +27,12 @@ data class OutputState(
     val actual: DeviceReport? = null,
     val preferredId: Int? = null,
     val routeStatus: RouteSelectionStatus = RouteSelectionStatus.AUTOMATIC,
-    val routeMessage: String? = null,
+    @StringRes val routeMessage: Int? = null,
     val track: PcmSpec? = null,
     val requested: OutputMode = OutputMode.USB_HIGH_QUALITY,
-    val method: String = STANDARD_PLAYBACK,
-    val bitPerfect: String = "未確認",
-    val message: String? = null,
+    @StringRes val method: Int = R.string.audio_mixer_standard,
+    @StringRes val bitPerfect: Int = R.string.audio_output_unconfirmed,
+    val message: AudioMessage? = null,
     val mixerDeviceId: Int? = null,
 ) {
     val mixerApplied: Boolean get() = mixerDeviceId != null
@@ -110,8 +111,8 @@ class OutputMonitor(context: Context) {
                 it.copy(
                     actual = if (activeRemoved) null else it.actual,
                     preferredId = if (preferredRemoved) null else preferred,
-                    routeMessage = if (activeRemoved) "出力機器が外れたため一時停止しました" else
-                        "選んだ機器が外れたため自動に戻しました",
+                    routeMessage = if (activeRemoved) R.string.audio_route_device_removed else
+                        R.string.audio_route_preference_removed,
                 )
             }
             if (activeRemoved) onDisconnect?.invoke()
@@ -128,7 +129,7 @@ class OutputMonitor(context: Context) {
         refreshDevices()
         val target = id?.let(::device)
         if (id != null && target?.mediaOutputType() == null) {
-            mutable.update { it.copy(routeMessage = "機器が見つかりません。接続を確認してください") }
+            mutable.update { it.copy(routeMessage = R.string.audio_route_device_missing) }
             return
         }
         if (mutable.value.preferredId == id && mutable.value.routeStatus != RouteSelectionStatus.MISMATCH) return
@@ -179,17 +180,17 @@ class OutputMonitor(context: Context) {
         val api = mixer
         if (Build.VERSION.SDK_INT < 34 || api == null) {
             clearMixer()
-            val status = if (Build.VERSION.SDK_INT < 34) "このOSではAPI非対応" else "ミキサーAPI利用不可・未確認"
-            mutable.update { it.copy(bitPerfect = status, message = "Android標準音声再生を使用します") }
+            val status = if (Build.VERSION.SDK_INT < 34) R.string.audio_mixer_api_unsupported else R.string.audio_mixer_api_unknown
+            mutable.update { it.copy(bitPerfect = status, message = AudioMessage(R.string.audio_mixer_standard_message)) }
             return
         }
         if (mutable.value.mixerDeviceId != target.id) clearMixer()
         val unchanged = unprocessed && unchangedPcm(source, spec, 1f, 1f, false)
         val result = api.apply(target, spec, channelMask, engine, unchanged)
         val method = when {
-            !result.applied -> STANDARD_PLAYBACK
-            engine.mode == OutputMode.BIT_PERFECT -> "USB / BIT_PERFECT API設定（実出力未確認）"
-            else -> "USB / 形式一致のミキサー希望設定済み"
+            !result.applied -> R.string.audio_mixer_standard
+            engine.mode == OutputMode.BIT_PERFECT -> R.string.audio_mixer_usb_bit_perfect
+            else -> R.string.audio_mixer_usb_matched
         }
         mutable.update {
             it.copy(method = method, bitPerfect = result.bitPerfect, message = result.message,
@@ -229,7 +230,7 @@ class OutputMonitor(context: Context) {
                 previous?.usb == true, previous?.id, route.id, device(previous?.id) != null, switching,
             )) {
             onDisconnect?.invoke()
-            mutable.update { it.copy(routeMessage = "USBの出力経路が外れたため一時停止しました") }
+            mutable.update { it.copy(routeMessage = R.string.audio_route_usb_removed) }
         }
         if (report != null) lastRoute = report
         mutable.update { it.copy(actual = report, routeStatus = status) }
@@ -257,15 +258,15 @@ class OutputMonitor(context: Context) {
     private fun mixerInvalidated(deviceId: Int) {
         if (mutable.value.mixerDeviceId != deviceId) return
         mutable.update {
-            it.copy(mixerDeviceId = null, method = STANDARD_PLAYBACK, bitPerfect = "設定変更・実出力未確認",
-                message = "ミキサー設定が解除または変更されました")
+            it.copy(mixerDeviceId = null, method = R.string.audio_mixer_standard, bitPerfect = R.string.audio_mixer_config_changed,
+                message = AudioMessage(R.string.audio_mixer_config_cleared))
         }
     }
 
     private fun clearMixer(preserveMessage: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 34) mixer?.clear()
         mutable.update {
-            it.copy(mixerDeviceId = null, method = STANDARD_PLAYBACK, bitPerfect = "未確認",
+            it.copy(mixerDeviceId = null, method = R.string.audio_mixer_standard, bitPerfect = R.string.audio_output_unconfirmed,
                 message = it.message.takeIf { preserveMessage })
         }
     }
@@ -283,10 +284,10 @@ class OutputMonitor(context: Context) {
     }
 
     @Synchronized
-    fun fallback(reason: String) {
+    fun fallback(@StringRes reason: Int) {
         optimizationFailed = true
         clearMixer()
-        mutable.update { it.copy(message = reason) }
+        mutable.update { it.copy(message = AudioMessage(reason)) }
     }
 
     private fun stopObservingTrack() {

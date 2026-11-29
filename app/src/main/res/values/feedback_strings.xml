@@ -1,0 +1,22 @@
+<resources>
+    <string name="feedback_operation_failed">操作に失敗しました</string>
+    <string name="feedback_unreadable_track">この曲を読み込めません。音楽フォルダーを確認してください</string>
+    <string name="feedback_playback_unavailable">再生できません。接続後にもう一度お試しください</string>
+    <string name="feedback_queue_failed">キューに追加できませんでした</string>
+    <string name="feedback_play_next">次に再生します</string>
+    <string name="feedback_queued">キューの最後に追加しました</string>
+    <string name="feedback_playlist_added">「%1$s」に追加しました</string>
+    <string name="feedback_playlist_created">「%1$s」を作成して曲を追加しました</string>
+    <string name="folder_open_failed">フォルダーを開けません</string>
+    <string name="folder_add_failed">フォルダーを追加できませんでした</string>
+    <string name="folder_access_denied">アクセス権限がありません。フォルダーを再登録してください</string>
+    <string name="folder_read_failed">フォルダーを読み取れません</string>
+    <string name="folder_tag_failed">一部のタグを読み取れませんでした。再試行できます</string>
+    <string name="folder_scan_cancelled">スキャンをキャンセルしました。発見済みの曲は保持されています</string>
+    <string name="folder_scan_failed">スキャンに失敗しました。発見済みの曲は保持されています</string>
+    <string name="folder_list_failed">フォルダー一覧を取得できません</string>
+    <string name="folder_details_failed">「%1$s」の詳細を取得できませんでした</string>
+    <string name="playback_no_track">再生する曲を選択</string>
+    <string name="playback_connection_failed">再生サービスに接続できません</string>
+    <string name="playback_disconnected">再生サービスとの接続が切れました</string>
+</resources>

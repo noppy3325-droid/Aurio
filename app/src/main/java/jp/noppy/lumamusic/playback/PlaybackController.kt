@@ -10,7 +10,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.data.Track
+import jp.noppy.lumamusic.localizedText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -26,8 +28,8 @@ data class PlaybackUi(
     val connected: Boolean = false,
     val playing: Boolean = false,
     val mediaId: String? = null,
-    val title: String = "再生する曲を選択",
-    val artist: String = "あなたの音楽を、手元に。",
+    val title: String = "",
+    val artist: String = "",
     val artwork: String? = null,
     val position: Long = 0,
     val duration: Long = 0,
@@ -44,16 +46,29 @@ data class PlaybackUi(
     val canShuffle: Boolean = false,
     val canRepeat: Boolean = false,
     val canSeek: Boolean = false,
+    val canEndCurrentTrack: Boolean = false,
 )
 
-class PlaybackController(context: Context, scope: CoroutineScope) {
+class PlaybackController(private val context: Context, scope: CoroutineScope) {
     private val mutable = MutableStateFlow(PlaybackUi())
     val state = mutable.asStateFlow()
+    private val mutableSleepTimer = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
+    val sleepTimer = mutableSleepTimer.asStateFlow()
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private var controller: MediaController? = null
     private var closed = false
     private var lastQuickShuffleAt: Long? = null
-    private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
+    private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
+        .setListener(object : MediaController.Listener {
+            override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                if (!closed) mutableSleepTimer.value = extras.sleepTimerState()
+            }
+
+            override fun onDisconnected(controller: MediaController) {
+                mutableSleepTimer.value = SleepTimerState.Off
+            }
+        })
+        .buildAsync()
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             update(refreshQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED))
@@ -71,10 +86,11 @@ class PlaybackController(context: Context, scope: CoroutineScope) {
             if (!closed) {
                 runCatching { future.get() }.onSuccess {
                     controller = it
+                    mutableSleepTimer.value = it.sessionExtras.sleepTimerState()
                     it.addListener(listener)
                     update(refreshQueue = true)
                 }.onFailure {
-                    mutable.value = PlaybackUi(error = "再生サービスに接続できません: ${it.localizedMessage}")
+                    mutable.value = PlaybackUi(error = context.localizedText(R.string.playback_connection_failed))
                 }
             }
         }, mainExecutor)
@@ -83,7 +99,7 @@ class PlaybackController(context: Context, scope: CoroutineScope) {
     private fun update(refreshQueue: Boolean = false) {
         val player = controller ?: return
         if (!player.isConnected) {
-            mutable.value = PlaybackUi(error = "再生サービスとの接続が切れました")
+            mutable.value = PlaybackUi(error = context.localizedText(R.string.playback_disconnected))
             return
         }
         val previous = mutable.value
@@ -108,7 +124,7 @@ class PlaybackController(context: Context, scope: CoroutineScope) {
             connected = true,
             playing = player.isPlaying,
             mediaId = media?.mediaId,
-            title = metadata.title?.toString() ?: "再生する曲を選択",
+            title = metadata.title?.toString() ?: context.localizedText(R.string.playback_no_track),
             artist = metadata.artist?.toString().orEmpty(),
             artwork = metadata.artworkUri?.toString(),
             position = player.currentPosition.coerceAtLeast(0),
@@ -127,14 +143,39 @@ class PlaybackController(context: Context, scope: CoroutineScope) {
             canRepeat = queue.isNotEmpty() && player.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE),
             canSeek = player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) &&
                 player.isCurrentMediaItemSeekable && player.duration > 0,
+            canEndCurrentTrack = media != null && player.playbackState != Player.STATE_ENDED,
         )
     }
 
     private fun connectedPlayer(): MediaController? = controller?.takeIf { it.isConnected }
 
+    fun setSleepTimer(minutes: Int, onComplete: (Boolean) -> Unit = {}) {
+        if (minutes !in sleepTimerMinutes) onComplete(false) else sendSleepTimerCommand(minutes, onComplete)
+    }
+
+    fun sleepAtEndOfTrack(onComplete: (Boolean) -> Unit = {}) = sendSleepTimerCommand(SLEEP_TIMER_END_OF_TRACK, onComplete)
+
+    fun cancelSleepTimer(onComplete: (Boolean) -> Unit = {}) = sendSleepTimerCommand(SLEEP_TIMER_CANCEL, onComplete)
+
+    private fun sendSleepTimerCommand(minutes: Int, onComplete: (Boolean) -> Unit) {
+        val player = connectedPlayer()
+        if (player == null || !player.availableSessionCommands.contains(sleepTimerCommand)) {
+            onComplete(false)
+            return
+        }
+        val args = Bundle().apply { putInt(SLEEP_TIMER_MINUTES, minutes) }
+        val request = player.sendCustomCommand(sleepTimerCommand, args)
+        request.addListener({
+            if (!closed) {
+                onComplete(runCatching { request.get().resultCode }.getOrNull() == SessionResult.RESULT_SUCCESS)
+            }
+        }, mainExecutor)
+    }
+
     internal suspend fun saveForUpdate() {
+        val player = withContext(Dispatchers.IO) { future.get(8, TimeUnit.SECONDS) }
         val request = withContext(Dispatchers.Main.immediate) {
-            val player = checkNotNull(connectedPlayer())
+            check(player.isConnected)
             check(player.availableSessionCommands.contains(saveForUpdateCommand))
             player.sendCustomCommand(saveForUpdateCommand, Bundle.EMPTY)
         }

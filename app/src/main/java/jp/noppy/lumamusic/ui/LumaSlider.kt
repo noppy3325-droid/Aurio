@@ -1,5 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import jp.noppy.lumamusic.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,7 +34,7 @@ fun LumaSlider(
     modifier: Modifier = Modifier,
     range: ClosedFloatingPointRange<Float> = 0f..1f,
     enabled: Boolean = true,
-    label: String = "再生位置",
+    label: String = stringResource(R.string.common_track_position),
     trackAlpha: Float = .20f,
     showThumb: Boolean = false,
     onFinished: () -> Unit = {},

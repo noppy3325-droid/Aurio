@@ -61,6 +61,8 @@ class PlaybackService : MediaSessionService() {
     private val fixedStreamVolume by lazy { audioManager?.isVolumeFixed == true }
     private var listening: ListeningSession? = null
     private var historyGeneration = 0L
+    private val sleepTimer = SleepTimer(SystemClock::elapsedRealtime)
+    private var sleepDeadlineJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -76,7 +78,7 @@ class PlaybackService : MediaSessionService() {
                     try {
                         DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, sessionId, trackContext).also(app.output::observe)
                     } catch (e: RuntimeException) {
-                        app.output.fallback("USB優先設定で出力を開始できません。通常再生に戻します")
+                        app.output.fallback(R.string.audio_output_usb_start_fallback)
                         DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, sessionId, trackContext).also(app.output::observe)
                     }
                 }
@@ -108,7 +110,9 @@ class PlaybackService : MediaSessionService() {
         // Remain conservative before asynchronous preferences arrive.
         app.output.processingIsUnchanged(false)
         val activity = PendingIntent.getActivity(this, 0, Intent(this, AurioActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        transport = SessionQueuePlayer(player, shuffle::beforePlay) { !skipResumeBlocked && !disconnecting.get() }
+        transport = SessionQueuePlayer(
+            player, shuffle::beforePlay, ::clearTrackSleepTimer,
+        ) { !skipResumeBlocked && !disconnecting.get() }
         session = MediaSession.Builder(this, transport)
             .setSessionActivity(activity)
             .setCallback(SessionCallbacks())
@@ -124,6 +128,10 @@ class PlaybackService : MediaSessionService() {
         })
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
+                checkSleepDeadline()
+                if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED) {
+                    completeTrackSleepTimer(naturalEnd = true)
+                }
                 val transportChanged = events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
@@ -161,6 +169,13 @@ class PlaybackService : MediaSessionService() {
                 }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                when (reason) {
+                    Player.MEDIA_ITEM_TRANSITION_REASON_SEEK,
+                    Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> clearTrackSleepTimer()
+                    // The renderer normally pauses first. Cover a transition already in flight when armed.
+                    Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+                    Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> completeTrackSleepTimer(naturalEnd = false)
+                }
                 retryUsed = false
                 app.output.newSource()
                 DspRuntime.source(mediaItem?.mediaId)
@@ -171,6 +186,9 @@ class PlaybackService : MediaSessionService() {
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = updateProcessing()
             override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = updateProcessing()
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    completeTrackSleepTimer(naturalEnd = true)
+                }
                 if (playWhenReady) {
                     disconnecting.set(false)
                     skipResumeBlocked = false
@@ -184,7 +202,7 @@ class PlaybackService : MediaSessionService() {
                 val wasMixer = app.output.state.value.mixerApplied
                 if (wasMixer && !retryUsed && !disconnecting.get()) {
                     retryUsed = true
-                    app.output.fallback("USB設定で再生できなかったため通常再生で再試行します")
+                    app.output.fallback(R.string.audio_output_usb_retry_fallback)
                     player.prepare()
                 }
             }
@@ -208,7 +226,67 @@ class PlaybackService : MediaSessionService() {
             }
         }
         scope.launch { while (isActive) { delay(5000); save() } }
-        scope.launch { while (isActive) { delay(1000); sampleListening() } }
+        scope.launch {
+            while (isActive) {
+                delay(1000)
+                // Handler delays use uptime. Recheck elapsed time after device sleep.
+                checkSleepDeadline()
+                sampleListening()
+            }
+        }
+    }
+
+    private fun setSleepTimer(minutes: Int): SessionResult {
+        val previous = sleepTimer.state
+        when (minutes) {
+            SLEEP_TIMER_CANCEL -> sleepTimer.clear()
+            SLEEP_TIMER_END_OF_TRACK -> {
+                if (player.currentMediaItem == null || player.playbackState == Player.STATE_ENDED) {
+                    return SessionResult(SessionError.ERROR_INVALID_STATE)
+                }
+                sleepTimer.startEndOfTrack()
+            }
+            else -> if (sleepTimer.startCountdown(minutes) == null) return SessionResult(SessionError.ERROR_BAD_VALUE)
+        }
+        updateSleepTimer(previous)
+        return SessionResult(SessionResult.RESULT_SUCCESS)
+    }
+
+    private fun updateSleepTimer(previous: SleepTimerState) {
+        val state = sleepTimer.state
+        val endOfTrack = state == SleepTimerState.EndOfTrack
+        if ((previous == SleepTimerState.EndOfTrack) != endOfTrack) {
+            // Arm the playback thread before the boundary, including when Repeat One is active.
+            player.setPauseAtEndOfMediaItems(endOfTrack)
+        }
+        sleepDeadlineJob?.cancel()
+        sleepDeadlineJob = (state as? SleepTimerState.Countdown)?.let { countdown ->
+            scope.launch {
+                delay(countdown.remainingMs(SystemClock.elapsedRealtime()))
+                checkSleepDeadline(countdown)
+            }
+        }
+        session?.setSessionExtras(state.sessionExtras())
+    }
+
+    private fun checkSleepDeadline(countdown: SleepTimerState.Countdown? = sleepTimer.state as? SleepTimerState.Countdown) {
+        if (countdown != null && sleepTimer.expire(countdown)) pauseForSleepTimer(countdown)
+    }
+
+    private fun clearTrackSleepTimer() {
+        if (sleepTimer.clearEndOfTrack()) updateSleepTimer(SleepTimerState.EndOfTrack)
+    }
+
+    private fun completeTrackSleepTimer(naturalEnd: Boolean) {
+        if (!sleepTimer.clearEndOfTrack()) return
+        pauseForSleepTimer(SleepTimerState.EndOfTrack)
+        if (naturalEnd) sampleListening(naturalEnd = true)
+    }
+
+    private fun pauseForSleepTimer(previous: SleepTimerState) {
+        skipResumeBlocked = true
+        if (player.playWhenReady) player.pause()
+        updateSleepTimer(previous)
     }
 
     private fun resetListeningAfterClear() {
@@ -225,7 +303,7 @@ class PlaybackService : MediaSessionService() {
             audio.getStreamVolume(AudioManager.STREAM_MUSIC) > 0)
     }
 
-    private fun sampleListening(releasing: Boolean = false) {
+    private fun sampleListening(releasing: Boolean = false, naturalEnd: Boolean = false) {
         resetListeningAfterClear()
         val now = System.currentTimeMillis()
         val uri = player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
@@ -243,7 +321,7 @@ class PlaybackService : MediaSessionService() {
             SystemClock.elapsedRealtime(), player.currentPosition, now, audible, player.playbackParameters.speed,
             isOutputEnabled = isMediaStreamAudible(),
         ))
-        val ended = player.playbackState == Player.STATE_ENDED
+        val ended = naturalEnd || player.playbackState == Player.STATE_ENDED
         if (ended || releasing) {
             app.playbackHistory.record(current.finish(now, naturalEnd = ended))
             listening = null
@@ -257,7 +335,7 @@ class PlaybackService : MediaSessionService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (!isOwnController(controller)) return super.onConnect(session, controller)
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
-                .add(addQueueItemCommand).add(anchoredSkipCommand).add(saveForUpdateCommand).build()
+                .add(addQueueItemCommand).add(anchoredSkipCommand).add(saveForUpdateCommand).add(sleepTimerCommand).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
                 .build()
@@ -271,14 +349,18 @@ class PlaybackService : MediaSessionService() {
         ): ListenableFuture<SessionResult> {
             val action = customCommand.customAction
             if (action != addQueueItemCommand.customAction && action != anchoredSkipCommand.customAction &&
-                action != saveForUpdateCommand.customAction
+                action != saveForUpdateCommand.customAction && action != sleepTimerCommand.customAction
             ) {
                 return super.onCustomCommand(session, controller, customCommand, args)
             }
             if (!isOwnController(controller)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            if (action == sleepTimerCommand.customAction) {
+                return Futures.immediateFuture(setSleepTimer(args.getInt(SLEEP_TIMER_MINUTES, Int.MIN_VALUE)))
+            }
             if (action == saveForUpdateCommand.customAction) {
                 if (!restored && player.mediaItemCount == 0) {
-                    return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+                    // Until restore finishes, the saved snapshot is the authoritative queue.
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 val value = snapshot()
                 val saved = SettableFuture.create<SessionResult>()
@@ -456,6 +538,7 @@ class PlaybackService : MediaSessionService() {
 private class SessionQueuePlayer(
     private val engine: Player,
     private val beforePlay: () -> Unit,
+    private val beforeLeavingItem: () -> Unit,
     private val allowSkipResume: () -> Boolean,
 ) : ForwardingPlayer(engine) {
     override fun seekToPrevious() = seekToPreviousMediaItem()
@@ -479,6 +562,22 @@ private class SessionQueuePlayer(
         navigate(forward = true)
     }
 
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        clearTimerBeforeSeek(mediaItemIndex)
+        engine.seekTo(mediaItemIndex, positionMs)
+    }
+
+    override fun seekToDefaultPosition(mediaItemIndex: Int) {
+        clearTimerBeforeSeek(mediaItemIndex)
+        engine.seekToDefaultPosition(mediaItemIndex)
+    }
+
+    private fun clearTimerBeforeSeek(mediaItemIndex: Int) {
+        if (mediaItemIndex in 0 until engine.mediaItemCount && mediaItemIndex != engine.currentMediaItemIndex) {
+            beforeLeavingItem()
+        }
+    }
+
     fun navigate(forward: Boolean, anchor: SkipAnchor? = null): Boolean {
         val target = engine.neighborIndex(forward) ?: return false
         if (anchor != null && (engine.currentMediaItemIndex != anchor.from ||
@@ -488,6 +587,7 @@ private class SessionQueuePlayer(
         val mayResume = !engine.playWhenReady && engine.playbackState != Player.STATE_IDLE &&
             engine.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
             engine.isCommandAvailable(Player.COMMAND_PLAY_PAUSE)
+        beforeLeavingItem()
         if (forward) engine.seekToNextMediaItem() else engine.seekToPreviousMediaItem()
         if (mayResume && allowSkipResume()) engine.play()
         return true
