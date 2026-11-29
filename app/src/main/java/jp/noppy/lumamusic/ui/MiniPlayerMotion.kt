@@ -21,11 +21,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.media3.common.MediaItem
 import jp.noppy.lumamusic.playback.PlaybackController
 import jp.noppy.lumamusic.playback.PlaybackUi
@@ -35,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal enum class MiniDragAxis { TRACK, SHEET }
 internal enum class MiniTrackDirection { NEXT, PREVIOUS }
@@ -207,11 +212,53 @@ internal fun Modifier.miniPlayerDrag(
 }
 
 @Composable
+internal fun MiniPlayerContents(
+    presentation: MiniPlayerPresentation,
+    modifier: Modifier = Modifier,
+    trackModifier: Modifier = Modifier,
+    tracks: @Composable BoxScope.() -> Unit,
+    play: @Composable () -> Unit,
+    next: @Composable (Float) -> Unit,
+) {
+    val nextRetireStart = .22f
+    val nextSpace = (1f - (presentation.compact - nextRetireStart) / (LumaDock.MiniNextHideAt - nextRetireStart))
+        .coerceIn(0f, 1f)
+    Layout(
+        modifier = modifier.fillMaxSize().padding(horizontal = lerp(MiniContentPadding, CompactMiniPadding, presentation.compact)),
+        content = {
+            Box(Modifier.clipToBounds().then(trackModifier), content = tracks)
+            Box(contentAlignment = Alignment.Center) { play() }
+            if (nextSpace > 0f) {
+                Box(Modifier.clipToBounds(), contentAlignment = Alignment.Center) { next(nextSpace) }
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val rowHeight = DockTouchSize.roundToPx().coerceAtMost(height)
+        val playWidth = DockTouchSize.roundToPx().coerceAtMost(width)
+        val nextWidth = (DockTouchSize.toPx() * nextSpace).roundToInt().coerceAtMost(width - playWidth)
+        val trackWidth = width - nextWidth - playWidth
+        val controlsTop = (height - rowHeight) / 2
+        val identity = measurables[0].measure(Constraints.fixed(trackWidth, height))
+        val playTarget = measurables[1].measure(Constraints.fixed(playWidth, rowHeight))
+        val nextTarget = measurables.getOrNull(2)?.measure(Constraints.fixed(nextWidth, rowHeight))
+        layout(width, height) {
+            identity.placeRelative(0, 0)
+            // The Play target is drawn and hit-tested above the track gesture area.
+            playTarget.placeRelative(width - nextWidth - playWidth, controlsTop)
+            nextTarget?.placeRelative(width - nextWidth, controlsTop)
+        }
+    }
+}
+
+@Composable
 internal fun BoxScope.MiniPlayerTracks(
     playback: PlaybackUi,
     motion: MiniPlayerMotion,
     reducedMotion: Boolean,
-    compact: Float,
+    presentation: MiniPlayerPresentation,
+    idle: Boolean,
     onArtworkBounds: (Rect) -> Unit,
 ) {
     val start = motion.base
@@ -239,7 +286,7 @@ internal fun BoxScope.MiniPlayerTracks(
             val artworkAnchor = if (currentCard) Modifier.onGloballyPositioned { onArtworkBounds(it.boundsInRoot()) } else Modifier
             MiniTrackRow(
                 card.track, if (currentCard) modifier else modifier.clearAndSetSemantics {},
-                compact, artworkAnchor,
+                presentation, artworkAnchor, idle && currentCard && start == null && !reducedMotion,
             )
         }
     }
@@ -255,21 +302,71 @@ private fun MediaItem.presentation() = MiniTrack(
 )
 
 @Composable
-private fun MiniTrackRow(track: MiniTrack, modifier: Modifier, compact: Float, artworkAnchor: Modifier) {
+private fun MiniTrackRow(
+    track: MiniTrack,
+    modifier: Modifier,
+    presentation: MiniPlayerPresentation,
+    artworkAnchor: Modifier,
+    idle: Boolean,
+) {
     val reduceMotion = LocalReducedMotion.current
-    val titleStyle = MaterialTheme.typography.titleSmall
-    val artistStyle = MaterialTheme.typography.bodySmall
-        .copy(color = LocalContentColor.current.copy(alpha = .84f))
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Artwork(track.artwork, track.title, artworkAnchor.size(lerp(42.dp, 30.dp, compact)), 10)
-        Spacer(Modifier.width(lerp(12.dp, 6.dp, compact)))
-        Column(Modifier.weight(1f).clipToBounds()) {
-            if (reduceMotion) TrackText(track.title, style = titleStyle)
-            else DockMarqueeText(track.title, style = titleStyle)
-            if (track.artist.isNotBlank()) {
-                if (reduceMotion) TrackText(track.artist, style = artistStyle)
-                else DockMarqueeText(track.artist, style = artistStyle)
-            }
+    MiniTrackContents(
+        modifier = modifier,
+        presentation,
+        artwork = { Artwork(track.artwork, track.title, artworkAnchor, 10) },
+    ) {
+        MiniTrackText(track.title, track.artist, presentation.compact, !reduceMotion, idle)
+    }
+}
+
+@Composable
+internal fun MiniTrackContents(
+    modifier: Modifier,
+    presentation: MiniPlayerPresentation,
+    artwork: @Composable () -> Unit,
+    metadata: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(propagateMinConstraints = true) { artwork() }
+            Box { metadata() }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val artworkSize = (lerp(42.dp, CompactMiniArtworkSize, presentation.compact) * presentation.artworkFraction).roundToPx()
+            .coerceAtMost(minOf(width, height))
+        val gap = (lerp(12.dp, CompactMiniArtworkGap, presentation.compact) * presentation.artworkFraction).roundToPx()
+        val textStart = (artworkSize + gap).coerceAtMost(width)
+        val cover = measurables[0].measure(Constraints.fixed(artworkSize, artworkSize))
+        val labels = measurables[1].measure(Constraints(maxWidth = width - textStart, maxHeight = height))
+        layout(width, height) {
+            if (artworkSize > 0) cover.placeRelative(0, (height - artworkSize) / 2)
+            labels.placeRelative(textStart, (height - labels.height) / 2)
+        }
+    }
+}
+
+@Composable
+internal fun MiniTrackText(title: String, artist: String, compact: Float, animate: Boolean, idle: Boolean) {
+    val typography = MaterialTheme.typography
+    val titleStyle = typography.titleSmall
+        .copy(fontSize = lerp(typography.titleSmall.fontSize, 16.sp, compact))
+    val artistStyle = typography.bodySmall.copy(
+        fontSize = lerp(typography.bodySmall.fontSize, 14.sp, compact),
+        lineHeight = lerp(typography.bodySmall.lineHeight, 17.sp, compact),
+        color = LocalContentColor.current.copy(alpha = .84f),
+    )
+    Column(Modifier.fillMaxWidth().clipToBounds()) {
+        when {
+            animate && compact == 0f -> DockMarqueeText(title, style = titleStyle)
+            animate && compact == 1f -> CompactDockTitle(title, style = titleStyle, idle = idle)
+            else -> TrackText(title, style = titleStyle)
+        }
+        if (artist.isNotBlank()) {
+            if (animate && compact == 0f) DockMarqueeText(artist, style = artistStyle)
+            else TrackText(artist, style = artistStyle)
         }
     }
 }

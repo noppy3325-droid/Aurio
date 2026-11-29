@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -46,6 +47,7 @@ internal fun VinylStandbyScreen(
     output: () -> Unit,
     sound: () -> Unit,
     bitPerfect: Boolean,
+    onSleepTimer: () -> Unit,
     coveredBySheet: Boolean = false,
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -111,6 +113,9 @@ internal fun VinylStandbyScreen(
                                         artwork = artwork, title = currentTrack?.title ?: playback.title,
                                         playback = playback, visible = resumed && !coveredBySheet && !menu,
                                         toggle = vm.playback::toggle,
+                                        onSkip = { forward ->
+                                            if (forward) vm.playback.next(playback) else vm.playback.previousItem(playback)
+                                        },
                                     )
                                 }
                             }
@@ -126,6 +131,11 @@ internal fun VinylStandbyScreen(
                                     Box {
                                         PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_standby_menu), { menu = true }, active = menu)
                                         AurioMenu(menu, { menu = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.player_sleep_timer)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Bedtime, null) },
+                                                onClick = { menu = false; onSleepTimer() },
+                                            )
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(if (prefs.standbyFixedBrightness) R.string.player_standby_brightness else R.string.player_standby_dim_display)) },
                                                 leadingIcon = { Icon(Icons.Rounded.Brightness4, null) },

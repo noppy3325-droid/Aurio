@@ -21,18 +21,23 @@ internal data class VinylExchange<T>(
     val current: VinylRecord<T>,
     val outgoing: VinylRecord<T>? = null,
     val generation: Long = 0,
+    val backward: Boolean = false,
 ) {
-    fun show(next: VinylRecord<T>, animate: Boolean): VinylExchange<T> {
+    fun show(next: VinylRecord<T>, animate: Boolean, backward: Boolean = false): VinylExchange<T> {
         if (!animate || next.mediaId == null || current.mediaId == null) {
             return if (next == current && outgoing == null) this else copy(current = next, outgoing = null)
         }
         if (next == current) return this
         // Metadata can update the arriving disc without starting another exchange.
         val trackChanged = next.mediaId != current.mediaId || next.transition != current.transition
-        return if (trackChanged && outgoing == null) {
-            copy(current = next, outgoing = current, generation = generation + 1)
+        return if (trackChanged && (outgoing == null || backward != this.backward)) {
+            copy(current = next, outgoing = current, generation = generation + 1, backward = backward)
         } else copy(current = next)
     }
+
+    fun outgoingX(progress: Float): Float = (if (backward) 1.22f else -1.22f) * vinylPhase(progress, .24f, .68f)
+
+    fun incomingX(progress: Float): Float = (if (backward) -1.26f else 1.26f) * (1f - vinylPhase(progress, .40f, .92f))
 
     fun finish(generation: Long): VinylExchange<T> =
         if (this.generation == generation && outgoing != null) copy(outgoing = null) else this

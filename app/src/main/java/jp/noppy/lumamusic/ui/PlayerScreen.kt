@@ -17,12 +17,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -125,9 +130,18 @@ internal fun PlayerScreen(
                                 )
                             }
                         }
-                        val closeInk = rememberPlayerControlInk(samples?.first, 3f)
-                        val menuInk = rememberPlayerControlInk(samples?.second, 3f)
+                        val closeInk = rememberPlayerControlInk(samples?.first, 3.8f, icon = true)
+                        val menuInk = rememberPlayerControlInk(samples?.second, 3.8f, icon = true)
                         val albumInk = rememberPlayerControlInk(samples?.third, 4.5f)
+                        val favoriteBackground = remember(presentedArtwork, direction) {
+                            val palette = presentedArtwork.ambient.palette
+                            val end = if (direction == LayoutDirection.Ltr) palette.bottomRight else palette.bottomLeft
+                            val base = playerAmbientTone(end, palette.accent)
+                            val near = playerAmbientTone(lerp(end, palette.dominant, .35f), palette.accent)
+                            ArtworkLuminance(minOf(base.luminance(), near.luminance()),
+                                maxOf(base.luminance(), near.luminance()), maxOf(artworkChroma(base), artworkChroma(near)))
+                        }
+                        val favoriteInk = rememberPlayerControlInk(favoriteBackground, 3.8f, icon = true)
                         val chrome = Modifier.graphicsLayer {
                             val progress = sheet.progress
                             alpha = ((progress - PlayerControlHandoff) / (1f - PlayerControlHandoff)).coerceIn(0f, 1f)
@@ -161,7 +175,8 @@ internal fun PlayerScreen(
                                     }
                                 }
                                 Box {
-                                    PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_menu), { menu = true }, active = menu, ink = menuInk)
+                                    PlayerGlassButton(PlayerMenuDots, stringResource(R.string.player_menu), { menu = true },
+                                        active = menu, iconSize = 24.dp, ink = menuInk)
                                     AurioMenu(menu, { menu = false }) {
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.player_vinyl_standby)) },
@@ -182,7 +197,7 @@ internal fun PlayerScreen(
                         val details: @Composable ColumnScope.() -> Unit = {
                             SharedPlayerControls(
                                 vm, playback, track, favorite, compact, outputState.bitPerfectVolumeRestricted,
-                                panel, setPanel, output, sound,
+                                panel, setPanel, output, sound, favoriteInk,
                             )
                             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                         }
@@ -251,6 +266,7 @@ internal fun SharedPlayerControls(
     setPanel: (String) -> Unit,
     output: () -> Unit,
     sound: () -> Unit,
+    favoriteInk: PlayerControlInk = PlayerControlInk(),
 ) {
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
@@ -278,7 +294,8 @@ internal fun SharedPlayerControls(
             enabled = track != null,
             active = favorite,
             selection = favorite,
-            tint = if (favorite) playerColors.primary else Color.White,
+            tint = if (favorite && favoriteInk.light) playerColors.primary else Color.Unspecified,
+            ink = favoriteInk,
         )
     }
     SeekControls(vm, compact = true, artworkBackdrop = true)
@@ -312,15 +329,33 @@ internal fun PlayerGlassButton(
             .semantics { if (selection != null) selected = selection },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(34.dp).aurioPressScale(interactionSource).background(
-            if (active && selection == null && ink.protection == 0f) foreground.copy(alpha = .09f) else ink.background,
-            CircleShape),
+        Box(Modifier.size(34.dp).aurioPressScale(interactionSource).drawWithCache {
+            val protection = if (active && selection == null) maxOf(.09f, ink.protection) else ink.protection
+            val veil = ink.background.copy(alpha = protection)
+            val brush = Brush.radialGradient(.0f to veil, .61f to veil, 1f to veil.copy(alpha = 0f))
+            onDrawBehind { if (protection > 0f) drawCircle(brush) }
+        },
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
         }
     }
 }
+
+private val PlayerMenuDots = ImageVector.Builder("Player menu", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.Black)) {
+        val radius = 2.05f
+        val tangent = radius * .5523f
+        for (x in listOf(5f, 12f, 19f)) {
+            moveTo(x - radius, 12f)
+            curveTo(x - radius, 12f - tangent, x - tangent, 12f - radius, x, 12f - radius)
+            curveTo(x + tangent, 12f - radius, x + radius, 12f - tangent, x + radius, 12f)
+            curveTo(x + radius, 12f + tangent, x + tangent, 12f + radius, x, 12f + radius)
+            curveTo(x - tangent, 12f + radius, x - radius, 12f + tangent, x - radius, 12f)
+            close()
+        }
+    }
+}.build()
 
 @Composable private fun RowScope.PlayerTool(label: String, icon: ImageVector, selected: Boolean, compact: Boolean, action: () -> Unit) {
     Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp))

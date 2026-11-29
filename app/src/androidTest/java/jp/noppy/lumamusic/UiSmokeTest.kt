@@ -346,15 +346,17 @@ class UiSmokeTest {
             swipe(activity, homeX, homeY, homeX + .032f, homeY, 360)
             eventually("short drag stays on home") { tabSelected("ホーム") }
 
-            swipe(activity, homeX, homeY, playlistX, homeY, 600, frame = "v56-lens-through-search", frameStep = 7) {
-                assertTrue("Crossing Search must only preview, not change the selected page", tabSelected("ホーム"))
+            withMotionRecording("recordLens", "540x1200", "lens", seconds = 24) {
+                swipe(activity, homeX, homeY, playlistX, homeY, 600, frame = "v56-lens-through-search", frameStep = 7) {
+                    assertTrue("Crossing Search must only preview, not change the selected page", tabSelected("ホーム"))
+                }
+                eventually("one right drag from Home reaches Playlists") { tabSelected("プレイリスト") }
+                screenshot("v56-lens-playlists")
+                swipe(activity, playlistX, playlistY, homeX, playlistY, 600, frame = "v56-lens-return-through-library", frameStep = 7) {
+                    assertTrue("Dragging back must keep Playlists selected until release", tabSelected("プレイリスト"))
+                }
+                eventually("one left drag from Playlists reaches Home") { tabSelected("ホーム") }
             }
-            eventually("one right drag from Home reaches Playlists") { tabSelected("プレイリスト") }
-            screenshot("v56-lens-playlists")
-            swipe(activity, playlistX, playlistY, homeX, playlistY, 600, frame = "v56-lens-return-through-library", frameStep = 7) {
-                assertTrue("Dragging back must keep Playlists selected until release", tabSelected("プレイリスト"))
-            }
-            eventually("one left drag from Playlists reaches Home") { tabSelected("ホーム") }
             screenshot("v56-lens-home")
 
             swipe(activity, .79f, .55f, .21f, .55f, 430)
@@ -501,6 +503,19 @@ class UiSmokeTest {
             activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             click(tracks.first().title, tab = true)
             eventually("expanded Now Playing") { textPresent("プレイヤーを閉じる") }
+            val menuTarget = (48f * context.resources.displayMetrics.density).toInt()
+            eventually("menu keeps a 48dp action target once the player has expanded") {
+                val icon = nodes().firstOrNull { it.contentDescription?.toString() == "再生メニュー" && it.isVisibleToUser }
+                val menu = generateSequence(icon) { it.parent }.firstOrNull { it.isClickable } ?: return@eventually false
+                val menuBounds = android.graphics.Rect().also(menu::getBoundsInScreen)
+                menuBounds.width() >= menuTarget && menuBounds.height() >= menuTarget
+            }
+            click("再生メニュー")
+            eventually("menu shows the standby action") { textPresent("横置きスタンバイ") }
+            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            eventually("dismiss the menu while keeping Now Playing open") {
+                !textPresent("横置きスタンバイ") && textPresent("プレイヤーを閉じる")
+            }
             val playerCovers = tracks.map { "アルバムアート: ${it.title}" }.toSet()
             tracks.forEachIndexed { index, track ->
                 main { player.seekTo(index, 2500) }
@@ -575,7 +590,11 @@ class UiSmokeTest {
         val fixtureId = UUID.randomUUID().toString()
         val directory = File(context.filesDir, "ui-fixture-$fixtureId").apply { mkdirs() }
         val fixtureFolder = "luma-ui-fixture:$fixtureId"
-        val (_, tracks) = fixture(directory)
+        val (_, baseTracks) = fixture(directory)
+        val captureAlbumDock = InstrumentationRegistry.getArguments().getString("captureAlbumDock") == "true"
+        val tracks = if (captureAlbumDock) baseTracks.mapIndexed { index, track ->
+            track.copy(album = "Aurio QA Album ${index + 1}")
+        } else baseTracks
         val top = tracks.last()
         var future: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
         var controller: MediaController? = null
@@ -692,27 +711,27 @@ class UiSmokeTest {
                 fun dockBounds(label: String) = nodes().filter {
                     it.text?.toString() == label || it.contentDescription?.toString() == label
                 }.map { android.graphics.Rect().also(it::getBoundsInScreen) }.maxByOrNull { it.centerY() }
-                val artLabel = "アルバムアート: ${top.title}"
+                fun playBounds() = dockBounds("一時停止") ?: dockBounds("再生")
                 fun assertDockProgressInset() {
                     eventually("playback progress sits inside the rounded chrome") {
                         val rail = dockBounds("再生の進み具合") ?: return@eventually false
-                        val artwork = dockBounds(artLabel) ?: return@eventually false
-                        rail.top > artwork.centerY() &&
+                        val play = playBounds() ?: return@eventually false
+                        rail.top > play.centerY() &&
                             rail.right <= density.widthPixels - (30 * density.density).toInt()
                     }
                 }
                 fun dockIsOneRow(): Boolean {
                     val tab = dockBounds("ライブラリ") ?: return false
-                    val art = dockBounds(artLabel) ?: return false
-                    return kotlin.math.abs(tab.centerY() - art.centerY()) < 12 * density.density && art.left > tab.right
+                    val play = playBounds() ?: return false
+                    return kotlin.math.abs(tab.centerY() - play.centerY()) < 5 * density.density && play.left > tab.right
                 }
                 swipe(activity, .73f, .69f, .73f, .41f)
                 eventually("vertical scrolling docks the mini-player beside the tabs") { dockIsOneRow() }
                 assertDockProgressInset()
                 screenshot("v054-compact-dock")
-                val art = checkNotNull(dockBounds(artLabel))
-                val x = art.centerX().toFloat() / activity.window.decorView.width
-                val y = art.centerY().toFloat() / activity.window.decorView.height
+                val play = checkNotNull(playBounds())
+                val x = (play.left - 18 * density.density) / activity.window.decorView.width
+                val y = play.centerY().toFloat() / activity.window.decorView.height
                 withMotionRecording("recordPlayer", "540x1200", "player") {
                     swipe(activity, x, y, x, y - .46f, 380, "v054-compact-artwork-morph")
                     eventually("compact dock opens the player") { textPresent("プレイヤーを閉じる") }
@@ -722,10 +741,19 @@ class UiSmokeTest {
                 swipe(activity, .73f, .42f, .73f, .70f)
                 eventually("reverse scrolling expands the dock") {
                     val tab = dockBounds("ライブラリ")
-                    val expandedArt = dockBounds(artLabel)
-                    tab != null && expandedArt != null && tab.centerY() - expandedArt.centerY() > 35 * density.density
+                    val play = playBounds()
+                    tab != null && play != null && tab.centerY() - play.centerY() > 35 * density.density
                 }
                 assertDockProgressInset()
+                if (captureAlbumDock) {
+                    click("アルバム")
+                    eventually("synthetic albums are visible") { nodes().any { it.text?.startsWith("Aurio QA Album ") == true } }
+                    swipe(activity, .69f, .72f, .69f, .34f)
+                    eventually("albums also collapse the mini-player beside the tabs") { dockIsOneRow() }
+                    assertDockProgressInset()
+                    screenshot("v192-albums-compact")
+                    click("楽曲")
+                }
             }
             if (InstrumentationRegistry.getArguments().getString("craftedProofOnly") == "true") return@runBlocking
             val lastTrack = tracks.first()
@@ -1062,7 +1090,22 @@ class UiSmokeTest {
             }
             withVinylRecording {
                 screenshot("v180-vinyl-playing")
+                click("スタンバイメニュー")
+                eventually("standby menu offers the sleep timer") { textPresent("スリープタイマー") }
+                click("スリープタイマー")
+                click("この曲の終了時")
+                eventually("the timer is active without leaving standby") { textPresent("タイマーを解除") }
+                screenshot("v192-vinyl-sleep-timer")
+                click("タイマーを解除")
+                eventually("the timer can be canceled from standby") { !textPresent("タイマーを解除") }
+                instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+                eventually("dismissing the timer returns to standby") { textPresent("レコード盤") }
                 exerciseVinylStandby(screen, player)
+                swipeVinylRecord(screen, forward = true)
+                eventually("left swipe advances one track") { playingTrack(second) }
+                Thread.sleep(650) // Let the arriving disc return to its touch position.
+                swipeVinylRecord(screen, forward = false)
+                eventually("right swipe goes back one track") { playingTrack(first) }
                 click("次の曲")
                 eventually("next track advances while the standby controls show it") { playingTrack(second) }
                 screenshot("v180-vinyl-next")
@@ -1122,15 +1165,26 @@ class UiSmokeTest {
         sensor.disable() // Keep the physical sensor from overriding the angle supplied by the test.
     }
 
-    private fun withVinylRecording(exercise: () -> Unit) = withMotionRecording("recordVinyl", "1200x540", "vinyl", exercise)
+    private fun withVinylRecording(exercise: () -> Unit) = withMotionRecording("recordVinyl", "1200x540", "vinyl", exercise = exercise)
 
-    private fun withMotionRecording(flag: String, videoSize: String, name: String, exercise: () -> Unit) {
+    private fun swipeVinylRecord(activity: Activity, forward: Boolean) {
+        val disc = nodes().single { it.isVisibleToUser && it.contentDescription?.toString() == "レコード盤" }
+        val bounds = android.graphics.Rect().also(disc::getBoundsInScreen)
+        val view = activity.window.decorView
+        val origin = IntArray(2).also(view::getLocationOnScreen)
+        val left = (bounds.left - origin[0] + bounds.width() * .2f) / view.width
+        val right = (bounds.left - origin[0] + bounds.width() * .8f) / view.width
+        val y = (bounds.exactCenterY() - origin[1]) / view.height
+        swipe(activity, if (forward) right else left, y, if (forward) left else right, y, 350)
+    }
+
+    private fun withMotionRecording(flag: String, videoSize: String, name: String, seconds: Int = 120, exercise: () -> Unit) {
         if (InstrumentationRegistry.getArguments().getString(flag) != "true") {
             exercise()
             return
         }
         instrumentation.uiAutomation.executeShellCommand(
-            "screenrecord --time-limit 120 --bit-rate 2000000 --size $videoSize /data/local/tmp/aurio-v190-$name.mp4",
+            "screenrecord --time-limit $seconds --bit-rate 2000000 --size $videoSize /data/local/tmp/aurio-v190-$name.mp4",
         ).use {
             Thread.sleep(1_200)
             try {

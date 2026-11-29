@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -64,7 +65,8 @@ class MiniPlayerRailDeviceTest {
                                     }
                                     .clip(DockChromeShape)
                                     .background(Color.White)) {
-                                    MiniPlayerProgress(mutableStateOf<Float?>(fraction), Color.Black)
+                                    val progress = remember(fraction) { mutableStateOf<Float?>(fraction) }
+                                    MiniPlayerProgress(progress, Color.Black)
                                 }
                             }
                         }

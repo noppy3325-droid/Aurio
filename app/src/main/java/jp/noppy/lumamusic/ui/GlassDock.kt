@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
@@ -21,18 +22,32 @@ import kotlin.math.abs
 
 internal val DockTouchSize = 48.dp
 internal val DockNavPadding = 4.dp
-internal val CompactMiniPadding = 4.dp
+internal val MiniContentPadding = 10.dp
+internal val CompactMiniPadding = 6.dp
+internal val CompactMiniArtworkSize = 30.dp
+internal val CompactMiniArtworkGap = 6.dp
+private val CompactMiniMinTextWidth = 64.dp
+
+internal data class MiniPlayerPresentation(
+    val compact: Float = 0f,
+    val artworkFraction: Float = 1f,
+    val surfaceOpacity: Float = 1f,
+)
 
 internal fun Density.compactDockNavWidth(tabCount: Int): Dp =
     (tabCount * DockTouchSize.roundToPx() + 2 * DockNavPadding.roundToPx()).toDp()
 
 internal fun Density.compactDockFits(width: Dp, tabCount: Int): Boolean {
-    // The mini player reserves one 48dp cell each for track gestures and Play/Pause.
-    // The title uses any room left inside the track cell after the artwork.
-    val miniWidth = 2 * (DockTouchSize.roundToPx() + CompactMiniPadding.roundToPx())
+    val miniWidth = compactMiniTextAndControlsWidth()
     return fontScale <= 1.3f &&
-        width.roundToPx() >= compactDockNavWidth(tabCount).roundToPx() + LumaSpacing.Small.roundToPx() + miniWidth
+        width.roundToPx() >= compactDockNavWidth(tabCount).roundToPx() + miniWidth
 }
+
+internal fun Density.compactMiniFitsArtwork(width: Dp): Boolean = width.roundToPx() >=
+    compactMiniTextAndControlsWidth() + CompactMiniArtworkSize.roundToPx() + CompactMiniArtworkGap.roundToPx()
+
+private fun Density.compactMiniTextAndControlsWidth() =
+    2 * CompactMiniPadding.roundToPx() + DockTouchSize.roundToPx() + (CompactMiniMinTextWidth * fontScale).roundToPx()
 
 /** Observes vertical travel already handled by the page without consuming any input. */
 internal class DockScroll(private val collapseDistance: Float, private val expandDistance: Float) : NestedScrollConnection {
@@ -67,7 +82,7 @@ internal fun PlaybackDock(
     swipeEnabled: Boolean,
     selectTab: (Int) -> Unit,
     modifier: Modifier,
-    miniPlayer: (@Composable (Modifier, Float) -> Unit)?,
+    miniPlayer: (@Composable (Modifier, MiniPlayerPresentation) -> Unit)?,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -83,7 +98,9 @@ internal fun PlaybackDock(
     BoxWithConstraints(modifier.widthIn(max = 540.dp).fillMaxWidth().height(reservedHeight)) {
         val availableWidth = maxWidth
         val tabRowWidth = density.compactDockNavWidth(LumaTabs.size)
-        val capsuleGap = LumaSpacing.Small
+        val split = density.compactMiniFitsArtwork(availableWidth - tabRowWidth - LumaSpacing.Small)
+        val capsuleGap = if (split) LumaSpacing.Small else 0.dp
+        val showArtwork = density.compactMiniFitsArtwork(availableWidth - tabRowWidth - capsuleGap)
         val hasRoom = density.compactDockFits(availableWidth, LumaTabs.size)
         val progress by animateFloatAsState(
             if (compact && hasRoom && miniPlayer != null) 1f else 0f,
@@ -103,17 +120,22 @@ internal fun PlaybackDock(
         val navX = lerp((availableWidth - expandedNavWidth) / 2, 0.dp, resize)
         val rowHeight = lerp(navHeight, compactHeight, amount)
         val miniX = (tabRowWidth + capsuleGap) * resize
+        val merged = if (split) 0f else phase(.82f, 1f)
+        if (merged > 0f) {
+            DockChrome(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(rowHeight).graphicsLayer { alpha = merged })
+        }
         miniPlayer?.invoke(
             Modifier.align(Alignment.BottomStart)
                 .offset(x = miniX, y = -(navHeight + gap) * (1f - descend))
                 .width((availableWidth - miniX).coerceAtLeast(1.dp))
                 .height(lerp(miniHeight, compactHeight, amount)),
-            resize,
+            MiniPlayerPresentation(resize, if (showArtwork) 1f else 1f - resize, surfaceOpacity = 1f - merged),
         )
         LumaGlassTabBar(
             pager, swipeEnabled, selectTab,
             Modifier.align(Alignment.BottomStart).offset(x = navX).width(navWidth).height(rowHeight),
             compact = resize,
+            surfaceOpacity = 1f - merged,
             onLensOwnershipChanged = onLensOwnershipChanged,
         )
     }

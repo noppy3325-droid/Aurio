@@ -10,19 +10,17 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -33,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -69,7 +66,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
         private set
     var miniBounds by mutableStateOf<Rect?>(null)
     var miniArtworkBounds by mutableStateOf<Rect?>(null)
-    var miniCompactness by mutableFloatStateOf(0f)
+    var miniPresentation by mutableStateOf(MiniPlayerPresentation())
     private var hostOrigin by mutableStateOf(Offset.Zero)
     private var hostHeight by mutableFloatStateOf(1f)
     private var targetExpanded by mutableStateOf(initiallyExpanded)
@@ -89,7 +86,9 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
     }
 
     fun miniInHost(): Rect? = miniBounds?.translate(-hostOrigin)
-    fun miniArtworkInHost(): Rect? = miniArtworkBounds?.takeIf { it.width > 0f && it.height > 0f }?.translate(-hostOrigin)
+    fun miniArtworkInHost(): Rect? = miniArtworkBounds
+        ?.takeIf { miniPresentation.artworkFraction > 0f && it.width > 0f && it.height > 0f }
+        ?.translate(-hostOrigin)
 
     fun visibleBounds(size: Size): Rect {
         val mini = miniInHost() ?: Rect(0f, size.height * .85f, size.width, size.height)
@@ -265,33 +264,30 @@ internal fun PlayerSheet(
             PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene, miniSurface, wide, panel, onSleepTimer) { panel = it }
             // The miniature text follows its starting plate before the expanded
             // information and transport become visible. Artwork stays in one layer.
-            val compact = sheet.miniCompactness
-            Row(
-                Modifier.morphBounds { width, height ->
+            val presentation = sheet.miniPresentation
+            MiniPlayerContents(
+                presentation,
+                modifier = Modifier.morphBounds { width, height ->
                     val mini = sheet.miniInHost() ?: Rect(0f, height * .85f, width, height)
-                    val gap = lerp(12f, 6f, compact).dp.toPx()
-                    val left = sheet.miniArtworkInHost()?.right?.plus(gap) ?: (mini.left + lerp(64f, 40f, compact).dp.toPx())
                     val top = lerp(mini.top, 0f, sheet.progress)
-                    Rect(left, top, (mini.right - lerp(10f, 4f, compact).dp.toPx()).coerceAtLeast(left), top + mini.height)
+                    Rect(mini.left, top, mini.right, top + mini.height)
                 }.graphicsLayer { alpha = (1f - sheet.progress / PlayerControlHandoff).coerceIn(0f, 1f) }
                     .clearAndSetSemantics {},
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    TrackText(title, style = MaterialTheme.typography.titleSmall, color = miniText)
-                    if (artist.isNotBlank()) {
-                        TrackText(artist, style = MaterialTheme.typography.bodySmall, color = miniText)
+                tracks = {
+                    MiniTrackContents(Modifier.matchParentSize(), presentation, artwork = {}) {
+                        CompositionLocalProvider(LocalContentColor provides miniText) {
+                            MiniTrackText(title, artist, presentation.compact, animate = false, idle = false)
+                        }
                     }
-                }
-                Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                },
+                play = {
                     Icon(if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(27.dp), tint = miniText)
-                }
-                if (compact < LumaDock.MiniNextHideAt) {
-                    Box(Modifier.width(48.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.SkipNext, null, Modifier.size(27.dp), tint = miniText)
-                    }
-                }
-            }
+                },
+                next = { space ->
+                    val enabledAlpha = if (playback.nextItem == null) .38f else 1f
+                    Icon(Icons.Rounded.SkipNext, null, Modifier.size(25.dp), tint = miniText.copy(alpha = enabledAlpha * space))
+                },
+            )
         }
     }
 }

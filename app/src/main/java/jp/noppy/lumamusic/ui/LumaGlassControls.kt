@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.kyant.backdrop.shadow.Shadow
 import jp.noppy.lumamusic.playback.PlaybackUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -88,63 +87,58 @@ import kotlin.math.sin
     toggle: () -> Unit,
     next: () -> Boolean,
     previous: () -> Boolean,
-    compact: Float,
-    tracks: @Composable BoxScope.() -> Unit,
+    presentation: MiniPlayerPresentation,
+    tracks: @Composable BoxScope.(idle: Boolean) -> Unit,
 ) {
     val previousLabel = stringResource(R.string.common_previous)
     val nextLabel = stringResource(R.string.common_next)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val playInteraction = remember { MutableInteractionSource() }
+    val playPressed by playInteraction.collectIsPressedAsState()
     val reduced = LocalReducedMotion.current
     val lift = animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
     val materialLift = remember(lift) { { lift.value } }
-    val nextRetireStart = .22f
-    val nextSpace = (1f - (compact - nextRetireStart) / (LumaDock.MiniNextHideAt - nextRetireStart)).coerceIn(0f, 1f)
     Box(modifier.fillMaxWidth()) {
-        DockChrome(Modifier.matchParentSize(), materialLift)
-        MiniPlayerProgress(progress, LocalContentColor.current)
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = lerp(10.dp, CompactMiniPadding, compact)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clipToBounds().then(trackGesture)
-                    .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = stringResource(R.string.dock_open_player), onClick = open)
-                    .semantics {
-                        customActions = buildList {
-                            if (playback.previousItem != null) add(CustomAccessibilityAction(previousLabel, previous))
-                            if (playback.nextItem != null) add(CustomAccessibilityAction(nextLabel, next))
-                        }
-                    },
-                content = tracks,
-            )
-            IconButton(toggle, modifier = Modifier.size(DockTouchSize)) {
-                Icon(
-                    if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
-                    Modifier.size(27.dp),
-                )
-            }
-            if (nextSpace > 0f) {
-                // Move Play with the shrinking slot. A partial Next slot has no touch target.
-                Box(
-                    Modifier.width(DockTouchSize * nextSpace).height(DockTouchSize).clipToBounds(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (nextSpace == 1f) {
-                        IconButton({ next() }, modifier = Modifier.size(DockTouchSize), enabled = playback.nextItem != null) {
-                            Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
-                        }
-                    } else {
-                        Icon(
-                            Icons.Rounded.SkipNext, null,
-                            Modifier.size(25.dp).graphicsLayer { alpha = nextSpace },
-                            tint = LocalContentColor.current.copy(alpha = if (playback.nextItem == null) .38f else 1f),
-                        )
-                    }
-                }
-            }
+        if (presentation.surfaceOpacity > 0f) {
+            DockChrome(Modifier.matchParentSize().graphicsLayer { alpha = presentation.surfaceOpacity }, materialLift)
         }
+        MiniPlayerProgress(progress, LocalContentColor.current)
+        MiniPlayerContents(
+            presentation,
+            trackModifier = trackGesture
+                .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = stringResource(R.string.dock_open_player), onClick = open)
+                .semantics {
+                    customActions = buildList {
+                        if (playback.previousItem != null) add(CustomAccessibilityAction(previousLabel, previous))
+                        if (playback.nextItem != null) add(CustomAccessibilityAction(nextLabel, next))
+                    }
+                },
+            tracks = { tracks(!pressed && !playPressed) },
+            play = {
+                IconButton(toggle, modifier = Modifier.size(DockTouchSize), interactionSource = playInteraction) {
+                    Icon(
+                        if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
+                        Modifier.size(27.dp),
+                    )
+                }
+            },
+            next = { nextSpace ->
+                // Move Play with the shrinking slot. A partial Next slot has no touch target.
+                if (nextSpace == 1f) {
+                    IconButton({ next() }, modifier = Modifier.size(DockTouchSize), enabled = playback.nextItem != null) {
+                        Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+                    }
+                } else {
+                    Icon(
+                        Icons.Rounded.SkipNext, null,
+                        Modifier.size(25.dp).graphicsLayer { alpha = nextSpace },
+                        tint = LocalContentColor.current.copy(alpha = if (playback.nextItem == null) .38f else 1f),
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -157,15 +151,14 @@ internal val LumaTabs = listOf(
     LumaTab("playlists", R.string.common_playlists, AurioTabIcons.Playlists),
 )
 
-private val NavigationShadow = Shadow(radius = 14.dp, color = Color.Black.copy(alpha = .08f))
 internal val DockChromeShape = RoundedCornerShape(LumaDock.NavigationRadius.dp)
 
 @Composable
-private fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
+internal fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
     Box(
         modifier.liquidSurface(
             LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight,
-            shadow = NavigationShadow, lensLift = lift, shape = DockChromeShape,
+            shadow = null, lensLift = lift, shape = DockChromeShape,
         ),
     )
 }
@@ -257,6 +250,7 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Float = 0f,
+    surfaceOpacity: Float = 1f,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -287,13 +281,13 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
         spring(dampingRatio = .8f, stiffness = Spring.StiffnessMediumLow * 2f),
         label = "navigation lens lift",
     )
-    val materialLift = { if (!reduced && motion.held) lift.coerceAtLeast(.18f) else lift }
+    val geometryLift = { if (!reduced && motion.held) lift.coerceAtLeast(.18f) else lift }
 
     Box(
         modifier.widthIn(max = 416.dp).fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        DockChrome(Modifier.matchParentSize())
+        if (surfaceOpacity > 0f) DockChrome(Modifier.matchParentSize().graphicsLayer { alpha = surfaceOpacity })
         Box(
             Modifier.padding(DockNavPadding).fillMaxWidth().onSizeChanged { measuredSize = it }
                 .dragNavigationLens(pager, motion, swipeEnabled && resumed, reduced, measuredSize,
@@ -303,8 +297,8 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
                 ),
         ) {
             Box(
-                Modifier.matchParentSize().positionNavigationLens(pager, motion, reduced, compact, materialLift)
-                    .liquidSurface(selectionLens = true, highlight = LumaDock.GlassHighlight, shadow = NavigationShadow, lensLift = materialLift),
+                Modifier.matchParentSize().positionNavigationLens(pager, motion, reduced, compact, geometryLift)
+                    .liquidSurface(selectionLens = true, highlight = LumaDock.GlassHighlight),
             )
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 LumaTabs.forEachIndexed { index, tab ->
@@ -430,10 +424,11 @@ private fun Modifier.positionNavigationLens(
     val stretch = if (reduced) 1f else 1f + .041f * sin(abs(page - round(page)) * PI).toFloat() + motion.deformation
     val raised = lift().coerceIn(0f, 1f)
     val scale = (stretch * (.95f + (.115f - .039f * compact) * raised)).coerceAtMost(1.10f)
-    val width = (restWidth * scale)
-        .roundToInt().coerceIn(1, constraints.maxWidth)
+    val maxCenteredWidth = (2f * minOf(center, constraints.maxWidth - center)).roundToInt().coerceAtLeast(1)
+    val width = (restWidth * scale).roundToInt().coerceIn(1, maxCenteredWidth)
     val height = (constraints.maxHeight * (.86f + .14f * raised)).roundToInt().coerceAtLeast(1)
-    val rise = (4.dp.toPx() * raised).roundToInt()
+    // Keep the raised lens's reflection inside the dock's outer rim.
+    val rise = (2.dp.toPx() * raised).roundToInt()
     val lens = measurable.measure(Constraints.fixed(width, height))
     layout(constraints.maxWidth, constraints.maxHeight) {
         lens.place((center - width / 2f).roundToInt(), (constraints.maxHeight - height) / 2 - rise)

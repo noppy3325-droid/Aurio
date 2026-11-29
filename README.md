@@ -6,7 +6,7 @@
 
 Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v1.9.1 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.1/Aurio-1.9.1.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+[v1.9.2 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.2/Aurio-1.9.2.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 
@@ -16,9 +16,9 @@ Android 10以上 · オフライン再生 · オープンソース
 
 | ライブラリ | 再生画面 | サウンド |
 |:---:|:---:|:---:|
-| <img src="docs/qa/crafted-v1.9.1/after/dock-360.png" width="250" alt="360dp幅でナビゲーションとミニプレイヤーを縮小表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.1/after/player-mixed.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
+| <img src="docs/qa/crafted-v1.9.2/after/dock-tracks.png" width="250" alt="360dp幅でナビゲーションとミニプレイヤーを縮小表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.2/after/player-mixed.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
 
-<img src="docs/qa/crafted-v1.9.1/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
+<img src="docs/qa/crafted-v1.9.2/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
 
 *画面の楽曲名とアートワークはテスト用に生成したものです。*
 
@@ -58,7 +58,7 @@ v1.8.0でダウンロード後の更新ボタンが反応しない場合は、�
 
 ### 横置きスタンバイ
 
-再生画面のメニューから「横置きスタンバイ」を選び、本体を横向きにします。再生中はジャケットと盤が一緒に回り、曲が替わると盤を交換します。シークや音量調整は右側の操作から行えます。 [動作録画](docs/qa/crafted-v1.9.1/after/standby.mp4)
+再生画面のメニューから「横置きスタンバイ」を選び、本体を横向きにします。レコードを左にスワイプすると次の曲、右にスワイプすると前の曲へ移ります。右上のメニューからスリープタイマーを設定でき、シークや音量調整は右側の操作から行えます。
 
 ### 再生記録
 
@@ -94,7 +94,7 @@ Android SDKの場所を `local.properties` に設定し、プロジェクトの�
 
 Windowsでは `./gradlew` の代わりに `gradlew.bat` を使います。デバッグAPKは `app/build/outputs/apk/debug/` に出力されます。`assembleRelease` は署名前のAPKを生成します。
 
-ガラス、プレイヤーの開閉、設定、横置きスタンバイの確認結果は[v1.9.0の検証記録](docs/qa/crafted-v1.9.0/README.md)をご覧ください。更新経路と言語・タイマーの確認結果は[v1.8.1の検証記録](docs/VERIFICATION-v1.8.1.md)にあります。
+再生画面とコンパクト表示の比較、選択レンズの録画、横置きスタンバイの操作確認をまとめています。 [v1.9.2の検証記録](docs/qa/crafted-v1.9.2/README.md)
 
 描画とタブ操作の検証は[1.1.0の検証記録](docs/VERIFICATION-v1.1.0.md)、描画とシャッフルの検証は[1.0.0の検証記録](docs/VERIFICATION-v1.0.0.md)をご覧ください。
 

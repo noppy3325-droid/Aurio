@@ -10,12 +10,12 @@ internal fun BackdropEffectScope.glassOptics(
     dark: Boolean,
     highQuality: Boolean,
     selection: Boolean,
-    lift: Float,
+    press: Float,
     effects: GlassEffects,
 ) {
     if (!effects.refraction && !effects.highlight && !effects.tint) return
-    val rim = (if (selection) 7.8f + 2.3f * lift else 6.4f + 1.6f * lift).dp.toPx()
-    val shift = (if (selection) 5.7f + 2.4f * lift else 3.6f + 1.8f * lift).dp.toPx()
+    val rim = (if (selection) 8.6f else 7.2f + press).dp.toPx()
+    val shift = (if (selection) 6.7f else 4.5f + press).dp.toPx()
     val quality = if (highQuality) 1.16f else 1f
     runtimeShaderEffect("AurioGlassOptics", GlassShader, "scene") {
         setFloatUniform("extent", size.width, size.height)
@@ -23,8 +23,8 @@ internal fun BackdropEffectScope.glassOptics(
         setFloatUniform("radius", radius)
         setFloatUniform("rimWidth", rim)
         setFloatUniform("travel", if (effects.refraction) shift * quality else 0f)
-        setFloatUniform("rimLight", if (effects.highlight) .21f + .16f * lift else 0f)
-        setFloatUniform("glintWidth", (.85f + .27f * lift).dp.toPx())
+        setFloatUniform("rimLight", if (effects.highlight) .23f + .05f * press else 0f)
+        setFloatUniform("glintWidth", .9f.dp.toPx())
         setFloatUniform("adaptive", if (effects.tint) 1f else 0f)
         setFloatUniform("darkSurface", if (dark) 1f else 0f)
         setFloatUniform("selectionDepth", if (selection) 1f else 0f)
@@ -66,31 +66,30 @@ private const val GlassShader = """
         float luminance = dot(colour, weights);
 
         if (adaptive > 0.5) {
-            // Compress tones that compete with the foreground ink. Both
-            // curves retain tonality instead of clipping shadows/highlights
-            // to a single luminance, and leave compatible pixels untouched.
-            // Near-neutral list text needs more separation from foreground ink.
-            // Saturated artwork retains more of its shadows and structure.
+            // Correct the tones closest to the foreground ink. Preserve more
+            // of the source in compatible tones and saturated artwork.
             float largest = max(colour.r, max(colour.g, colour.b));
             float smallest = min(colour.r, min(colour.g, colour.b));
             float chroma = smoothstep(0.08, 0.46, largest - smallest);
-            float liftFloor = mix(0.58, 0.46, chroma);
-            float lightLift = max(0.0, liftFloor + luminance * (0.97 - liftFloor) - luminance);
-            float energy = dot(colour * colour, weights);
-            float darkLimit = mix(0.102, 0.146, chroma);
-            float darkScale = sqrt(min(1.0, (0.050 + energy * (darkLimit - 0.050)) / max(energy, 0.001)));
-            float3 lightened = mix(colour, float3(1.0), lightLift / max(1.0 - luminance, 0.01));
-            float3 shaded = colour * darkScale;
-            colour = mix(lightened, shaded, darkSurface);
-            float3 transmission = mix(colour * 0.968, mix(colour, float3(1.0), 0.028), darkSurface);
-            colour = mix(colour, transmission, selectionDepth);
+            float depth = clamp(position.y / extent.y + 0.5, 0.0, 1.0);
+            if (darkSurface > 0.5) {
+                float energy = dot(colour * colour, weights);
+                float limit = mix(0.117, 0.155, chroma);
+                float scale = sqrt(min(1.0, (0.075 + energy * (limit - 0.075)) / max(energy, 0.001)));
+                colour = mix(colour * scale, float3(1.0), mix(0.014, 0.009, depth));
+            } else {
+                float lowTone = 1.0 - smoothstep(0.24, 0.86, luminance);
+                colour = mix(colour, float3(1.0), mix(0.52, 0.42, chroma) * lowTone);
+                colour *= 1.0 - mix(0.024, 0.044, depth);
+            }
+            colour = min(colour + selectionDepth * mix(0.028, 0.018, depth), float3(1.0));
         }
 
         if (rimLight > 0.0) {
             float rim = 1.0 - smoothstep(0.0, glintWidth, distanceInside);
             float facing = dot(normal, float2(-0.6, -0.8));
             float gleam = clamp(facing, 0.0, 1.0) * (0.91 - 0.54 * luminance);
-            float occlusion = clamp(-facing, 0.0, 1.0) * (0.14 + 0.38 * luminance);
+            float occlusion = clamp(-facing, 0.0, 1.0) * (0.07 + 0.16 * luminance);
             colour = mix(colour, float3(1.0), rimLight * gleam * rim);
             colour *= 1.0 - rimLight * occlusion * rim;
         }

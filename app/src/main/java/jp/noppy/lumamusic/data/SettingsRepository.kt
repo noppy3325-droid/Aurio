@@ -17,7 +17,7 @@ private val Context.lumaPreferences by preferencesDataStore("luma")
 data class Preferences(
     val mode: OutputMode = OutputMode.USB_HIGH_QUALITY,
     val keepAwake: Boolean = false,
-    val darkStandby: Boolean = true,
+    val darkStandby: Boolean = false,
     val clock: Boolean = true,
     val standbyLyrics: Boolean = false,
     val dimAfter: Boolean = false,
@@ -44,12 +44,11 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
     val preferences = store.data.map { p -> Preferences(
         mode = runCatching { OutputMode.valueOf(p[stringPreferencesKey("mode")] ?: "USB_HIGH_QUALITY") }.getOrDefault(OutputMode.STANDARD),
         keepAwake = p[booleanPreferencesKey("awake")] ?: false,
-        darkStandby = p[booleanPreferencesKey("night")] ?: true,
+        darkStandby = p[booleanPreferencesKey("night")] ?: false,
         clock = p[booleanPreferencesKey("clock")] ?: true,
         standbyLyrics = p[booleanPreferencesKey("standbyLyrics")] ?: false,
         dimAfter = p[booleanPreferencesKey("dim")] ?: false,
-        standbyFixedBrightness = p[booleanPreferencesKey("standbyFixedBrightness")]
-            ?: (p[floatPreferencesKey("brightness")]?.isFinite() == true),
+        standbyFixedBrightness = p[booleanPreferencesKey("standbyFixedBrightness")] ?: false,
         brightness = p[floatPreferencesKey("brightness")]?.takeIf(Float::isFinite)?.coerceIn(.02f, 1f) ?: .35f,
         theme = p[stringPreferencesKey("theme")] ?: "system",
         reducedMotion = p[booleanPreferencesKey("motion")] ?: false,

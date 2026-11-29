@@ -209,6 +209,7 @@ import kotlin.math.roundToInt
                     standby.active -> VinylStandbyScreen(
                         vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite },
                         prefs, standby, { showOutput = true }, openSound, output.bitPerfectVolumeRestricted,
+                        onSleepTimer = { showSleepTimer = true },
                         coveredBySheet = showOutput || showSleepTimer,
                     )
                     showSettings -> Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -255,9 +256,9 @@ import kotlin.math.roundToInt
                         }, overlay = {
                             val dockInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                                 .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
-                            val miniPlayer: (@Composable (Modifier, Float) -> Unit)? =
-                                if (hasMiniPlayer) ({ dockModifier, compact ->
-                                    MiniPlayerRoute(vm, playback, selected, sheet, dockModifier, compact)
+                            val miniPlayer: (@Composable (Modifier, MiniPlayerPresentation) -> Unit)? =
+                                if (hasMiniPlayer) ({ dockModifier, presentation ->
+                                    MiniPlayerRoute(vm, playback, selected, sheet, dockModifier, presentation)
                                 }) else null
                             PlaybackDock(
                                 pager, dockScroll.compact, canSwipeTabs, ::selectTab,
@@ -346,7 +347,7 @@ import kotlin.math.roundToInt
     track: Track?,
     sheet: PlayerSheetState,
     modifier: Modifier,
-    compact: Float,
+    presentation: MiniPlayerPresentation,
 ) {
     val playbackState = vm.playback.state.collectAsStateWithLifecycle()
     val currentTrack = track?.takeIf { it.uri == playback.mediaId }
@@ -372,7 +373,7 @@ import kotlin.math.roundToInt
         }
     }
     LaunchedEffect(display.index, display.mediaId) { motion.observe(display) }
-    SideEffect { sheet.miniCompactness = compact }
+    SideEffect { sheet.miniPresentation = presentation }
     LumaGlassMiniPlayer(
         display,
         progress,
@@ -383,9 +384,9 @@ import kotlin.math.roundToInt
         toggle = vm.playback::toggle,
         next = { vm.playback.next() },
         previous = { vm.playback.previousItem() },
-        compact = compact,
-    ) {
-        MiniPlayerTracks(display, motion, reduced, compact) { sheet.miniArtworkBounds = it }
+        presentation = presentation,
+    ) { idle ->
+        MiniPlayerTracks(display, motion, reduced, presentation, idle && !sheet.active) { sheet.miniArtworkBounds = it }
     }
 }
 

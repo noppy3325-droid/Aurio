@@ -24,7 +24,7 @@ class DockScrollTest {
         assertTrue(dock.compact)
     }
 
-    @Test fun standardWidthFitsFourTabsAndTwoMiniPlayerActions() {
+    @Test fun standardWidthFitsFourTabsAndOneMiniPlayerAction() {
         for (scale in listOf(1f, 1.3f)) {
             for (pixelsPerDp in listOf(1f, 2.625f, 3f)) {
                 val density = Density(pixelsPerDp, scale)
@@ -33,7 +33,7 @@ class DockScrollTest {
                         4 * DockTouchSize.roundToPx() + 2 * DockNavPadding.roundToPx(),
                         compactDockNavWidth(4).roundToPx(),
                     )
-                    assertTrue(compactDockFits(328.dp, 4))
+                    assertEquals(scale == 1f, compactDockFits(328.dp, 4))
                     assertTrue(compactDockFits(368.dp, 4))
                     assertFalse(compactDockFits(288.dp, 4))
                 }
@@ -59,5 +59,15 @@ class DockScrollTest {
         dock.enabled = true
         scroll(7f)
         assertFalse(dock.compact)
+    }
+
+    @Test fun artworkUsesOnlySpaceLeftAfterTheTitleAndPlayButton() {
+        with(Density(2.625f, 1f)) {
+            val narrow = 328.dp - compactDockNavWidth(4)
+            val wide = 400.dp - compactDockNavWidth(4) - LumaSpacing.Small
+            assertTrue(compactDockFits(328.dp, 4))
+            assertFalse(compactMiniFitsArtwork(narrow))
+            assertTrue(compactMiniFitsArtwork(wide))
+        }
     }
 }

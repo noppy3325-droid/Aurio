@@ -58,6 +58,20 @@ class VinylMotionTest {
         assertSame(secondCopy, swapping.current)
     }
 
+    @Test fun aPreviousTrackMirrorsBothDiscTranslations() {
+        val initial = VinylExchange(VinylRecord("a", "cover A"))
+        val next = VinylRecord("b", "cover B")
+        val forward = initial.show(next, animate = true)
+        val backward = initial.show(next, animate = true, backward = true)
+        assertEquals(-forward.outgoingX(.5f), backward.outgoingX(.5f), .001f)
+        assertEquals(-forward.incomingX(.5f), backward.incomingX(.5f), .001f)
+        assertTrue(backward.outgoingX(.5f) > 0f)
+        assertTrue(backward.incomingX(.5f) < 0f)
+        // Loading the cover during the exchange must not flip its direction.
+        val loaded = backward.show(next.copy(content = "loaded"), animate = true)
+        assertEquals(backward.incomingX(.5f), loaded.incomingX(.5f), .001f)
+    }
+
     @Test fun anOldCompletionCannotSettleANewerExchange() {
         val initial = VinylExchange(VinylRecord("a", "cover A"))
         val first = initial.show(VinylRecord("b", "cover B"), animate = true)

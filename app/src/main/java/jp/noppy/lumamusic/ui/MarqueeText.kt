@@ -17,6 +17,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -116,5 +117,49 @@ internal fun DockMarqueeText(text: String, style: TextStyle) {
                     }
                 }
             },
+    )
+}
+
+/** An overflowed compact title gets one short pan after the player has been idle. */
+@Composable
+internal fun CompactDockTitle(text: String, style: TextStyle, idle: Boolean) {
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val density = LocalDensity.current
+    val ink = style.color.takeOrElse { LocalContentColor.current }
+    val label = remember(text) { AnnotatedString(text.replace(TitleLineBreaks, " ")) }
+    val measurer = rememberTextMeasurer()
+    val line = remember(measurer, label, style) {
+        measurer.measure(label, style = style, maxLines = 1, softWrap = false)
+    }
+    val offset = remember(label) { Animatable(0f) }
+    var viewport by remember { mutableIntStateOf(0) }
+    var played by remember(label) { mutableStateOf(false) }
+    val travel = (line.size.width - viewport).toFloat().coerceIn(0f, with(density) { 110.dp.toPx() })
+    LaunchedEffect(offset, travel, viewport, idle, resumed, density) {
+        offset.snapTo(0f)
+        if (viewport <= 0 || travel == 0f || !idle || !resumed || played) return@LaunchedEffect
+        delay(3_500)
+        val duration = with(density) { (1000f * travel / 28.dp.toPx()).roundToInt() }
+        played = true
+        offset.animateTo(travel, tween(duration, easing = LinearEasing))
+        delay(550)
+        offset.snapTo(0f)
+    }
+    TrackText(
+        label.text,
+        Modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.clipToBounds().drawWithCache {
+            val ltr = layoutDirection == LayoutDirection.Ltr
+            onDrawWithContent {
+                val displacement = if (idle && resumed) offset.value else 0f
+                if (displacement == 0f) {
+                    drawContent()
+                } else {
+                    val x = if (ltr) -displacement else size.width - line.size.width + displacement
+                    drawText(line, color = ink, topLeft = Offset(x, (size.height - line.size.height) / 2f))
+                }
+            }
+        },
+        style = style,
     )
 }

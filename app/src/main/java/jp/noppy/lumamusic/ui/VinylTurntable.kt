@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.playback.PlaybackUi
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.isActive
@@ -79,6 +81,7 @@ internal fun VinylTurntable(
     playback: PlaybackUi,
     visible: Boolean,
     toggle: () -> Unit,
+    onSkip: (forward: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -92,7 +95,7 @@ internal fun VinylTurntable(
     val target = VinylRecord(mediaId, VinylPrint(artwork?.hero, title, rotation), transition)
     var displayed by remember { mutableStateOf(VinylExchange(target)) }
     val previous = displayed
-    val exchange = previous.show(target, animate = visible && !reduced)
+    val exchange = previous.show(target, animate = visible && !reduced, backward = playback.previousTrackTransition)
     SideEffect {
         if (displayed === previous && exchange !== previous) displayed = exchange
     }
@@ -146,9 +149,8 @@ internal fun VinylTurntable(
                     departure.content,
                     discBounds.graphicsLayer {
                         val phase = motion.value
-                        val exit = vinylPhase(phase, .24f, .68f)
                         val lift = vinylPhase(phase, .13f, .32f)
-                        translationX = -size.width * 1.22f * exit
+                        translationX = size.width * exchange.outgoingX(phase)
                         translationY = -size.height * .043f * lift
                         scaleX = 1f + .036f * lift
                         scaleY = scaleX
@@ -159,9 +161,8 @@ internal fun VinylTurntable(
             }
             val arrival = if (!exchanging) Modifier else Modifier.graphicsLayer {
                 val phase = motion.value
-                val enter = vinylPhase(phase, .40f, .92f)
                 val lift = 1f - vinylPhase(phase, .83f, 1f)
-                translationX = size.width * 1.26f * (1f - enter)
+                translationX = size.width * exchange.incomingX(phase)
                 translationY = -size.height * .043f * lift
                 scaleX = 1f + .036f * lift
                 scaleY = scaleX
@@ -170,7 +171,9 @@ internal fun VinylTurntable(
             }
             val control = if (mediaId != null && visible) {
                 val recordLabel = stringResource(R.string.player_vinyl_record)
-                Modifier.semantics { contentDescription = recordLabel }.cancelDiscTapOnDrag().clickable(
+                val skip by rememberUpdatedState(onSkip)
+                Modifier.semantics { contentDescription = recordLabel }
+                    .vinylDiscSwipe(mediaId, transition, canSkip = !exchanging) { skip(it) }.clickable(
                     onClickLabel = stringResource(if (playback.playing) R.string.player_pause else R.string.player_play),
                     role = Role.Button,
                     onClick = toggle,
@@ -182,21 +185,37 @@ internal fun VinylTurntable(
     }
 }
 
-/** Cancel a tap once the pointer travels past tap slop, even if it remains on the record. */
-private fun Modifier.cancelDiscTapOnDrag(): Modifier = pointerInput(Unit) {
+private fun Modifier.vinylDiscSwipe(
+    mediaId: String,
+    transition: Long,
+    canSkip: Boolean,
+    onSkip: (Boolean) -> Unit,
+): Modifier = pointerInput(mediaId, transition, canSkip) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val slop = viewConfiguration.touchSlop
+        val travel = maxOf(slop * 2, minOf(56.dp.toPx(), size.width * .24f))
+        var dragging = false
+        var horizontal = false
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if ((change.position - down.position).getDistance() > slop ||
-                event.changes.any { it.id != down.id && it.pressed }
-            ) {
+            if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) {
                 change.consume()
                 break
             }
-            if (!change.pressed) break
+            val delta = change.position - down.position
+            if (!dragging && delta.getDistance() > slop) {
+                dragging = true
+                horizontal = abs(delta.x) > abs(delta.y) * 1.25f
+            }
+            if (dragging) change.consume()
+            if (!change.pressed) {
+                if (canSkip && horizontal && abs(delta.x) >= travel && abs(delta.x) > abs(delta.y) * 1.25f) {
+                    onSkip(delta.x < 0f)
+                }
+                break
+            }
         }
     }
 }

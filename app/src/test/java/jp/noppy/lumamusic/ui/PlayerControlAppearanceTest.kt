@@ -8,6 +8,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerControlAppearanceTest {
+    @Test fun vividArtworkGetsLocalIconProtectionWithoutTintingAQuietBackground() {
+        val quiet = ArtworkLuminance(.08f, .12f)
+        val vivid = quiet.copy(chroma = .75f)
+        assertEquals(0f, playerControlInk(quiet, 3.8f, preferLight = true, icon = true).protection, 0f)
+        assertEquals(.08f, playerControlInk(vivid, 3.8f, preferLight = true, icon = true).protection, 0f)
+        assertEquals(0f, playerControlInk(vivid, 3.8f, preferLight = true).protection, 0f)
+    }
+
     @Test fun uniformCoversUseInkWithoutActiveProtection() {
         val light = playerControlInk(ArtworkLuminance(.85f, .98f), 4.5f, preferLight = true)
         val dark = playerControlInk(ArtworkLuminance(.0f, .039f), 4.5f, preferLight = false)

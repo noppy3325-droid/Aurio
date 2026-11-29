@@ -166,7 +166,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
 @Composable fun Modifier.liquidSurface(
     radius: Int = 28,
     highlight: Highlight = Highlight.Default,
-    shadow: Shadow = Shadow.Default,
+    shadow: Shadow? = Shadow.Default,
     selectionLens: Boolean = false,
     lensLift: () -> Float = { 0f },
     shape: Shape = if (selectionLens) CircleShape else RoundedCornerShape(radius.dp),
@@ -188,18 +188,17 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
     return positioned.drawBackdrop(
         backdrop = source,
         shape = { shape },
-        highlight = if (!optical && effects.highlight) ({ highlight.copy(alpha = .32f) }) else null,
-        shadow = if (effects.shadow) ({
-            shadow.copy(alpha = (if (selectionLens) .12f else .27f) + .17f * lensLift().coerceIn(0f, 1f))
-        }) else null,
+        highlight = if (!optical && effects.highlight) ({ highlight.copy(blurRadius = 0.dp, alpha = .32f) }) else null,
+        // The library draws its drop shadow outside the backdrop's rounded clip.
+        shadow = if (!selectionLens && effects.shadow && shadow != null) ({ shadow.copy(alpha = .24f) }) else null,
         effects = {
             if (size.isSpecified && size.minDimension > 0f) {
                 if (effects.blur) {
+                    // Keep the same filter under the dock and its moving lens.
                     val frost = when {
                         !optical -> 5.dp
-                        size.minDimension < 52.dp.toPx() -> 4.dp
-                        quality == GlassQuality.HIGH -> 5.75.dp
-                        else -> 5.dp
+                        quality == GlassQuality.HIGH -> 4.75.dp
+                        else -> 4.dp
                     }.toPx()
                     // The blur needs neighboring content outside the clipped lens. The
                     // refraction pass shares these coordinates and reads the softened page.
@@ -208,9 +207,14 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
                 }
                 if (optical && Build.VERSION.SDK_INT >= 33) {
                     val corner = if (selectionLens) size.minDimension / 2f else radius.dp.toPx().coerceAtMost(size.minDimension / 2f)
-                    glassOptics(corner, dark, quality == GlassQuality.HIGH, selectionLens, lensLift().coerceIn(0f, 1f), effects)
-                } else {
-                    if (effects.tint) colorControls(brightness = if (dark) -.16f else .18f, contrast = .76f)
+                    val press = if (selectionLens) 0f else lensLift().coerceIn(0f, 1f)
+                    glassOptics(corner, dark, quality == GlassQuality.HIGH, selectionLens, press, effects)
+                } else if (effects.tint) {
+                    val lift = if (selectionLens) .025f else 0f
+                    colorControls(
+                        brightness = (if (dark) -.29f else .205f) + lift,
+                        contrast = if (dark) .35f else .46f,
+                    )
                 }
             }
         },
@@ -228,11 +232,6 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
                         selectionLens,
                     ))
                 }
-            }
-        },
-        onDrawSurface = {
-            if (!optical && effects.tint) {
-                drawRect((if (selectionLens) selected else neutral).copy(alpha = if (dark) .22f else .15f))
             }
         },
     )

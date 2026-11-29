@@ -48,6 +48,7 @@ data class PlaybackUi(
     val canSeek: Boolean = false,
     val canEndCurrentTrack: Boolean = false,
     val mediaItemTransition: Long = 0,
+    val previousTrackTransition: Boolean = false,
 )
 
 class PlaybackController(private val context: Context, scope: CoroutineScope) {
@@ -60,6 +61,9 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
     private var closed = false
     private var lastQuickShuffleAt: Long? = null
     private var mediaItemTransition = 0L
+    private var previousTrackTransition = false
+    private data class PreviousSeek(val index: Int, val mediaId: String)
+    private var previousSeek: PreviousSeek? = null
     private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
         .setListener(object : MediaController.Listener {
             override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
@@ -73,11 +77,19 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
         .buildAsync()
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val intendedPrevious = previousSeek
+            previousSeek = null
             if (mediaItem == null || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
             val previous = mutable.value
+            val index = controller?.currentMediaItemIndex
             val sameEntry = mediaItem.mediaId == previous.mediaId &&
-                controller?.currentMediaItemIndex == previous.index
-            if (!sameEntry || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) mediaItemTransition++
+                index == previous.index
+            if (!sameEntry || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                mediaItemTransition++
+                previousTrackTransition = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK &&
+                    (intendedPrevious?.let { it.index == index && it.mediaId == mediaItem.mediaId } == true ||
+                        (index == previous.previousIndex && index != previous.nextIndex))
+            }
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -155,6 +167,7 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
                 player.isCurrentMediaItemSeekable && player.duration > 0,
             canEndCurrentTrack = media != null && player.playbackState != Player.STATE_ENDED,
             mediaItemTransition = mediaItemTransition,
+            previousTrackTransition = previousTrackTransition,
         )
     }
 
@@ -249,6 +262,7 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
     private fun navigate(forward: Boolean, expected: PlaybackUi?): Boolean {
         val player = connectedPlayer() ?: return false
         val target = player.neighborIndex(forward) ?: return false
+        val previousRequest = if (forward) null else PreviousSeek(target, player.getMediaItemAt(target).mediaId)
         if (expected != null) {
             val expectedIndex = if (forward) expected.nextIndex else expected.previousIndex
             val expectedItem = (if (forward) expected.nextItem else expected.previousItem) ?: return false
@@ -256,9 +270,15 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
                 target != expectedIndex || expectedItem != player.getMediaItemAt(target)) return false
             if (!player.availableSessionCommands.contains(anchoredSkipCommand)) return false
             val anchor = SkipAnchor(expected.index, expected.mediaId ?: return false, target, expectedItem.mediaId)
-            player.sendCustomCommand(anchoredSkipCommand, anchor.arguments(forward))
+            previousSeek = previousRequest
+            val result = player.sendCustomCommand(anchoredSkipCommand, anchor.arguments(forward))
+            if (previousRequest != null) result.addListener({
+                val accepted = runCatching { result.get().resultCode == SessionResult.RESULT_SUCCESS }.getOrDefault(false)
+                if (!accepted && previousSeek === previousRequest) previousSeek = null
+            }, mainExecutor)
             return true
         }
+        previousSeek = previousRequest
         if (forward) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
         return true
     }

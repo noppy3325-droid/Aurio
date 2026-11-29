@@ -67,6 +67,39 @@ class GlassSpikeTest {
     private val automation = instrumentation.uiAutomation
     private val context = instrumentation.targetContext
 
+    @Test fun selectedLensDoesNotDarkenThePageOutsideItsMask() {
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        val fixture = GlassFixture(lift = 1f)
+        val activity = launchFixture(fixture)
+        try {
+            val lens = probeBounds()
+            val belowLens = Rect(
+                lens.left + lens.width() / 4,
+                lens.bottom + 2,
+                lens.right - lens.width() / 4,
+                lens.bottom + lens.height() / 4,
+            )
+            val source = capture("v192-lens-without-shadow")
+            try {
+                select(fixture, Preset.SHADOW)
+                val raised = capture("v192-lens-shadow-enabled")
+                try {
+                    for (y in belowLens.top until belowLens.bottom) {
+                        for (x in belowLens.left until belowLens.right) {
+                            assertEquals("Selected lens painted below its mask at ($x, $y)", source.getPixel(x, y), raised.getPixel(x, y))
+                        }
+                    }
+                } finally {
+                    raised.recycle()
+                }
+            } finally {
+                source.recycle()
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun refractionMovesLiveCheckerEdgesWithoutPaintingOutsideLens() {
         assumeTrue(Build.VERSION.SDK_INT >= 33)
         val fixture = GlassFixture()
@@ -119,7 +152,7 @@ class GlassSpikeTest {
             val lens = probeBounds()
             val source = capture("v056-artwork-source-only")
             try {
-                for (preset in Preset.entries.filter { it != Preset.SOURCE }) {
+                for (preset in listOf(Preset.BLUR, Preset.REFRACTION, Preset.HIGHLIGHT, Preset.FULL)) {
                     select(fixture, preset)
                     val frame = capture("v056-artwork-${preset.fileName}")
                     try {
@@ -287,10 +320,15 @@ private enum class Preset(val label: String, val fileName: String, val effects: 
     BLUR("Blur only", "blur-only", RawGlass.copy(blur = true)),
     REFRACTION("Refraction only", "refraction-only", RawGlass.copy(refraction = true)),
     HIGHLIGHT("Highlight only", "highlight-only", RawGlass.copy(highlight = true)),
+    SHADOW("Shadow only", "shadow-only", RawGlass.copy(shadow = true)),
     FULL("Full glass", "full-glass", GlassEffects()),
 }
 
-private class GlassFixture(private val artwork: ImageBitmap? = null, private val fineLines: Boolean = false) {
+private class GlassFixture(
+    private val artwork: ImageBitmap? = null,
+    private val fineLines: Boolean = false,
+    private val lift: Float = 0f,
+) {
     var preset by mutableStateOf(Preset.SOURCE)
     var dark by mutableStateOf(false)
     var quality by mutableStateOf(GlassQuality.BALANCED)
@@ -340,7 +378,7 @@ private class GlassFixture(private val artwork: ImageBitmap? = null, private val
                         Modifier.align(Alignment.Center).padding(horizontal = 24.dp)
                             .widthIn(max = 280.dp).fillMaxWidth().height(68.dp)
                             .semantics { contentDescription = "Optical probe" }
-                            .liquidSurface(selectionLens = true),
+                            .liquidSurface(selectionLens = true, lensLift = { lift }),
                     )
                 })
             }
