@@ -11,9 +11,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -25,6 +23,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -33,10 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,13 +50,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.Lifecycle
@@ -86,6 +81,7 @@ import kotlin.math.sin
 /** UI-only component: transport events are supplied by the playback owner. */
 @Composable internal fun LumaGlassMiniPlayer(
     playback: PlaybackUi,
+    progress: State<Float?>,
     modifier: Modifier,
     trackGesture: Modifier,
     open: () -> Unit,
@@ -102,11 +98,13 @@ import kotlin.math.sin
     val reduced = LocalReducedMotion.current
     val lift = animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
     val materialLift = remember(lift) { { lift.value } }
+    val nextRetireStart = .22f
+    val nextSpace = (1f - (compact - nextRetireStart) / (LumaDock.MiniNextHideAt - nextRetireStart)).coerceIn(0f, 1f)
     Box(modifier.fillMaxWidth()) {
         DockChrome(Modifier.matchParentSize(), materialLift)
+        MiniPlayerProgress(progress, LocalContentColor.current)
         Row(
-            Modifier.fillMaxSize().padding(horizontal = lerp(10.dp, 4.dp, compact))
-                .padding(bottom = if (playback.duration > 0) 5.dp else 0.dp),
+            Modifier.fillMaxSize().padding(horizontal = lerp(10.dp, CompactMiniPadding, compact)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -120,45 +118,32 @@ import kotlin.math.sin
                     },
                 content = tracks,
             )
-            IconButton(toggle, modifier = Modifier.size(48.dp)) {
+            IconButton(toggle, modifier = Modifier.size(DockTouchSize)) {
                 Icon(
                     if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
                     Modifier.size(27.dp),
                 )
             }
-            if (compact < LumaDock.MiniNextHideAt) {
-                IconButton({ next() }, modifier = Modifier.size(48.dp), enabled = playback.nextItem != null) {
-                    Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+            if (nextSpace > 0f) {
+                // Move Play with the shrinking slot. A partial Next slot has no touch target.
+                Box(
+                    Modifier.width(DockTouchSize * nextSpace).height(DockTouchSize).clipToBounds(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (nextSpace == 1f) {
+                        IconButton({ next() }, modifier = Modifier.size(DockTouchSize), enabled = playback.nextItem != null) {
+                            Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+                        }
+                    } else {
+                        Icon(
+                            Icons.Rounded.SkipNext, null,
+                            Modifier.size(25.dp).graphicsLayer { alpha = nextSpace },
+                            tint = LocalContentColor.current.copy(alpha = if (playback.nextItem == null) .38f else 1f),
+                        )
+                    }
                 }
             }
-        }
-        if (playback.duration > 0) {
-            MiniPlayerProgress(
-                (playback.position.toFloat() / playback.duration).coerceIn(0f, 1f),
-                Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniPlayerProgress(fraction: Float, modifier: Modifier) {
-    val description = stringResource(R.string.dock_playback_progress)
-    val ink = LocalContentColor.current
-    // This straight chord stays inside the dock's rounded corners at both widths.
-    Canvas(
-        modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
-            .fillMaxWidth().height(2.dp)
-            .progressSemantics(fraction)
-            .semantics { contentDescription = description },
-    ) {
-        val corner = CornerRadius(size.height / 2f)
-        drawRoundRect(ink.copy(alpha = .16f), cornerRadius = corner)
-        val filled = size.width * fraction
-        if (filled > 0f) {
-            val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - filled
-            drawRoundRect(ink.copy(alpha = .62f), Offset(start, 0f), Size(filled, size.height), corner)
         }
     }
 }
@@ -173,10 +158,16 @@ internal val LumaTabs = listOf(
 )
 
 private val NavigationShadow = Shadow(radius = 14.dp, color = Color.Black.copy(alpha = .08f))
+internal val DockChromeShape = RoundedCornerShape(LumaDock.NavigationRadius.dp)
 
 @Composable
 private fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
-    Box(modifier.liquidSurface(LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight, shadow = NavigationShadow, lensLift = lift))
+    Box(
+        modifier.liquidSurface(
+            LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight,
+            shadow = NavigationShadow, lensLift = lift, shape = DockChromeShape,
+        ),
+    )
 }
 
 private enum class LensPhase { Idle, PickedUp, Dragging, Settling }
@@ -304,7 +295,7 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
     ) {
         DockChrome(Modifier.matchParentSize())
         Box(
-            Modifier.padding(4.dp).fillMaxWidth().onSizeChanged { measuredSize = it }
+            Modifier.padding(DockNavPadding).fillMaxWidth().onSizeChanged { measuredSize = it }
                 .dragNavigationLens(pager, motion, swipeEnabled && resumed, reduced, measuredSize,
                     changeOwnership = { changeOwnership(it) },
                     tick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) },
@@ -464,7 +455,7 @@ private fun Modifier.positionNavigationLens(
     val selectedInk = lerp(ink, MaterialTheme.colorScheme.primary, .22f)
     val tint = lerp(ink, selectedInk, strength)
     Column(
-        modifier.heightIn(min = lerp(56.dp, 48.dp, compact)).clip(LumaShapes.Pill)
+        modifier.heightIn(min = lerp(56.dp, DockTouchSize, compact)).clip(LumaShapes.Pill)
             .selectable(chosen, interactionSource = interactions, indication = LocalIndication.current, role = Role.Tab, onClick = onSelect)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

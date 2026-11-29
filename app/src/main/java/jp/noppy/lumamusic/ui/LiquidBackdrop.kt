@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -168,12 +169,12 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
     shadow: Shadow = Shadow.Default,
     selectionLens: Boolean = false,
     lensLift: () -> Float = { 0f },
+    shape: Shape = if (selectionLens) CircleShape else RoundedCornerShape(radius.dp),
 ): Modifier {
     val source = LocalLiquidBackdrop.current
     val quality = LocalGlassQuality.current
     val effects = LocalGlassEffects.current
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val shape = if (selectionLens) CircleShape else RoundedCornerShape(radius.dp)
     val neutral = if (dark) Color(0xFF24262B) else Color(0xFFF9FAFB)
     val selected = if (dark) Color(0xFF373A41) else Color(0xFFE6E9EF)
     if (source == null || quality == GlassQuality.OFF || Build.VERSION.SDK_INT < 31) {
@@ -187,9 +188,9 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
     return positioned.drawBackdrop(
         backdrop = source,
         shape = { shape },
-        highlight = if (!optical && effects.highlight) ({ highlight.copy(alpha = .44f) }) else null,
+        highlight = if (!optical && effects.highlight) ({ highlight.copy(alpha = .32f) }) else null,
         shadow = if (effects.shadow) ({
-            shadow.copy(alpha = (if (selectionLens) .18f else .38f) + .25f * lensLift().coerceIn(0f, 1f))
+            shadow.copy(alpha = (if (selectionLens) .12f else .27f) + .17f * lensLift().coerceIn(0f, 1f))
         }) else null,
         effects = {
             if (size.isSpecified && size.minDimension > 0f) {
@@ -197,8 +198,8 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
                     val frost = when {
                         !optical -> 5.dp
                         size.minDimension < 52.dp.toPx() -> 4.dp
-                        quality == GlassQuality.HIGH -> 9.dp
-                        else -> 7.dp
+                        quality == GlassQuality.HIGH -> 5.75.dp
+                        else -> 5.dp
                     }.toPx()
                     // The blur needs neighboring content outside the clipped lens. The
                     // refraction pass shares these coordinates and reads the softened page.
@@ -209,7 +210,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
                     val corner = if (selectionLens) size.minDimension / 2f else radius.dp.toPx().coerceAtMost(size.minDimension / 2f)
                     glassOptics(corner, dark, quality == GlassQuality.HIGH, selectionLens, lensLift().coerceIn(0f, 1f), effects)
                 } else {
-                    if (effects.tint) colorControls(brightness = if (dark) -.22f else .24f, contrast = .65f)
+                    if (effects.tint) colorControls(brightness = if (dark) -.16f else .18f, contrast = .76f)
                 }
             }
         },
@@ -231,7 +232,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
         },
         onDrawSurface = {
             if (!optical && effects.tint) {
-                drawRect((if (selectionLens) selected else neutral).copy(alpha = if (dark) .32f else .23f))
+                drawRect((if (selectionLens) selected else neutral).copy(alpha = if (dark) .22f else .15f))
             }
         },
     )

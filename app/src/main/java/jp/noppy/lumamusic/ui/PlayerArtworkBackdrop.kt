@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +85,7 @@ internal class ArtworkAmbient(
     val diffusion: Bitmap?,
     val sourceSize: Size = Size.Zero,
     val headerSamples: List<Color> = emptyList(),
+    val controlLuminance: ArtworkLuminanceMap? = null,
 ) {
     companion object {
         val Default = ArtworkAmbient(ArtworkAmbientPalette.Default, null)
@@ -172,7 +174,8 @@ private suspend fun loadArtworkAmbient(context: Context, loader: ImageLoader, ar
     }
     val diffusion = Bitmap.createBitmap(softPixels, columns, rows, Bitmap.Config.ARGB_8888)
     val sourceSize = Size(width.toFloat(), height.toFloat())
-    return ArtworkAmbient(palette, diffusion, sourceSize, headerSamples).also { artworkAmbientCache.put(artwork, it) }
+    return ArtworkAmbient(palette, diffusion, sourceSize, headerSamples, ArtworkLuminanceMap(pixels, width, height))
+        .also { artworkAmbientCache.put(artwork, it) }
 }
 
 // Local highlights can sit directly behind the white clock or menu. Ignore
@@ -233,9 +236,10 @@ internal fun PlayerArtworkBackdrop(
     miniSurface: Color,
     wide: Boolean,
     alternatePanel: Boolean,
+    onPresented: (PlayerArtworkScene) -> Unit,
     detailsHeight: () -> Int,
 ) {
-    PlayerArtworkTransition(ready) { scene, modifier ->
+    PlayerArtworkTransition(ready, onPresented) { scene, modifier ->
         PlayerArtworkSceneLayer(
             sheet, scene, title.takeIf { scene === ready }, miniSurface, wide, alternatePanel, detailsHeight,
             modifier,
@@ -246,6 +250,7 @@ internal fun PlayerArtworkBackdrop(
 @Composable
 internal fun PlayerArtworkTransition(
     ready: PlayerArtworkScene?,
+    onPresented: ((PlayerArtworkScene) -> Unit)? = null,
     layer: @Composable (PlayerArtworkScene, Modifier) -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -253,6 +258,14 @@ internal fun PlayerArtworkTransition(
     var shown by remember { mutableStateOf(ready ?: PlayerArtworkScene.Default) }
     var incoming by remember { mutableStateOf<PlayerArtworkScene?>(null) }
     val fade = remember { Animatable(1f) }
+    if (onPresented != null) {
+        val presenter by rememberUpdatedState(onPresented)
+        if (reducedMotion) SideEffect { presenter(ready ?: shown) }
+        else LaunchedEffect(Unit) {
+            snapshotFlow { incoming?.takeIf { fade.value >= .5f } ?: shown }
+                .collect { presenter(it) }
+        }
+    }
 
     LaunchedEffect(reducedMotion) {
         try {
@@ -361,7 +374,7 @@ private fun PlayerArtworkSceneLayer(
                 val headerShade = Brush.verticalGradient(
                     colors = listOf(statusShade, statusShade.copy(alpha = 0f)),
                     startY = statusBottom,
-                    endY = statusBottom + 44.dp.toPx(),
+                    endY = statusBottom + 18.dp.toPx(),
                 )
                 val miniFill = Brush.linearGradient(listOf(top, bottom))
                 onDrawWithContent {

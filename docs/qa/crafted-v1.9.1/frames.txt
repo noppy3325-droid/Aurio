@@ -1,0 +1,103 @@
+Applications Graphics Acceleration Info:
+Uptime: 13553366 Realtime: 13553366
+
+** Graphics info for pid 15076 [jp.noppy.lumamusic] **
+
+Stats since: 13389385776221ns
+Total frames rendered: 5292
+Janky frames: 2930 (55.37%)
+Janky frames (legacy): 5266 (99.51%)
+50th percentile: 48ms
+90th percentile: 73ms
+95th percentile: 89ms
+99th percentile: 150ms
+Number Missed Vsync: 945
+Number High input latency: 4564
+Number Slow UI thread: 2051
+Number Slow bitmap uploads: 51
+Number Slow issue draw commands: 2917
+Number Frame deadline missed: 2930
+Number Frame deadline missed (legacy): 3072
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=1 11ms=0 12ms=1 13ms=1 14ms=1 15ms=4 16ms=6 17ms=6 18ms=14 19ms=18 20ms=15 21ms=11 22ms=30 23ms=34 24ms=35 25ms=33 26ms=46 27ms=47 28ms=68 29ms=78 30ms=105 31ms=78 32ms=205 34ms=248 36ms=264 38ms=260 40ms=228 42ms=253 44ms=242 46ms=262 48ms=493 53ms=448 57ms=385 61ms=307 65ms=248 69ms=196 73ms=116 77ms=104 81ms=83 85ms=50 89ms=33 93ms=21 97ms=29 101ms=29 105ms=10 109ms=13 113ms=9 117ms=19 121ms=16 125ms=11 129ms=9 133ms=8 150ms=40 200ms=9 250ms=4 300ms=5 350ms=2 400ms=1 450ms=0 500ms=0 550ms=0 600ms=0 650ms=0 700ms=0 750ms=0 800ms=0 850ms=0 900ms=0 950ms=0 1000ms=0 1050ms=0 1100ms=0 1150ms=0 1200ms=0 1250ms=0 1300ms=0 1350ms=0 1400ms=0 1450ms=0 1500ms=0 1550ms=0 1600ms=0 1650ms=0 1700ms=0 1750ms=0 1800ms=0 1850ms=0 1900ms=0 1950ms=0 2000ms=0 2050ms=0 2100ms=0 2150ms=0 2200ms=0 2250ms=0 2300ms=0 2350ms=0 2400ms=0 2450ms=0 2500ms=0 2550ms=0 2600ms=0 2650ms=0 2700ms=0 2750ms=0 2800ms=0 2850ms=0 2900ms=0 2950ms=0 3000ms=0 3050ms=0 3100ms=0 3150ms=0 3200ms=0 3250ms=0 3300ms=0 3350ms=0 3400ms=0 3450ms=0 3500ms=0 3550ms=0 3600ms=0 3650ms=0 3700ms=0 3750ms=0 3800ms=0 3850ms=0 3900ms=0 3950ms=0 4000ms=0 4050ms=0 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=0 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=0
+50th gpu percentile: 24ms
+90th gpu percentile: 4950ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+GPU HISTOGRAM: 1ms=0 2ms=1 3ms=2 4ms=8 5ms=18 6ms=63 7ms=109 8ms=133 9ms=157 10ms=107 11ms=98 12ms=98 13ms=111 14ms=127 15ms=151 16ms=147 17ms=150 18ms=161 19ms=159 20ms=192 21ms=158 22ms=176 23ms=212 24ms=213 25ms=235 4950ms=2306
+
+Pipeline=Skia (OpenGL)
+Memory policy:
+  Max surface area: 2073600
+  Max resource usage: 99.53MB (x48)
+  Background retention: 50% (altUiHidden = true)
+  GPU Context timeout: 10
+Contexts: 2 (stopped = 1)
+CPU Caches:
+  Glyph Cache: 384.12 KB (1 entry)
+  Glyph Count: 54
+Total CPU memory usage:
+  393341 bytes, 384.12 KB (0.00 bytes is purgeable)
+GPU Caches:
+  Other:
+    Other: 33.42 KB (1 entry)
+    StencilAttachment: 32.00 KB (1 entry)
+    Buffer Object: 2.57 KB (6 entries)
+  Scratch:
+    Texture: 2.00 MB (2 entries)
+    Buffer Object: 142.03 KB (5 entries)
+    RenderTarget: 22.74 MB (47 entries)
+  Image:
+    Texture: 9.23 MB (105 entries)
+Total GPU memory usage:
+  35836112 bytes, 34.18 MB (19.77 MB is purgeable)
+Pipeline Cache: inactive
+GraphicBufferAllocator buffers:
+            Handle |         Size |     W (Stride) x H | Layers |   Format |      Usage | Requestor
+    0x79b237218420 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b237218f10 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b23721ca90 |      unknown |  540 (   0) x 1200 |      1 |        1 | 0x     b00 | VRI[AurioActivity]#0(BLAST Consumer)0
+    0x79b237225ee0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b237228d40 |      unknown | 1080 (   0) x 1080 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b2372292f0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b237229bb0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b23722a160 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b23722b200 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b23722b890 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b23722d260 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b23722db20 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b2372312b0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b2372316a0 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b2372366b0 |      unknown | 1080 (   0) x 1080 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+    0x79b237240820 |      unknown |   72 (   0) x   72 |      1 |        1 | 0x     100 | AHardwareBuffer pid [15076]
+Total allocated by GraphicBufferAllocator (estimate): 0.00 KB
+Imported gralloc buffers:
++ name:AHardwareBuffer pid [15076], id:1434, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1433, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1444, size:4566.56KiB, w/h:1080x1080, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1432, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1431, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1430, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1420, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1414, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1418, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1416, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1417, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:1410, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:1411, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x8810000, compressed: false
++ name:AHardwareBuffer pid [15076], id:1413, size:4566.56KiB, w/h:1080x1080, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:AHardwareBuffer pid [15076], id:1419, size:30.56KiB, w/h:72x72, usage: 0x100, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
++ name:VRI[AurioActivity]#0(BLAST Consumer)0, id:1409, size:2541.56KiB, w/h:540x1200, usage: 0xb00, req fmt:1, fourcc/mod:875708993/0, dataspace: 0x0, compressed: false
+Total imported by gralloc: 17094.00KiB
+
+Profile data in ms:
+
+	jp.noppy.lumamusic/jp.noppy.lumamusic.AurioActivity/android.view.ViewRootImpl@e70beb0 (visibility=0)
+View hierarchy:
+
+  jp.noppy.lumamusic/jp.noppy.lumamusic.AurioActivity/android.view.ViewRootImpl@e70beb0
+  13 views, 24.14 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 13
+Total RenderNode     : 24.14 kB (used) / 48.21 kB (capacity)

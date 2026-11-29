@@ -23,7 +23,6 @@ import jp.noppy.lumamusic.AppLanguage
 import jp.noppy.lumamusic.BuildConfig
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.OutputMode
-import jp.noppy.lumamusic.core.dsp.DspConfig
 import jp.noppy.lumamusic.core.dsp.SoundMode
 import jp.noppy.lumamusic.data.MusicFolder
 import jp.noppy.lumamusic.data.Preferences
@@ -60,14 +59,20 @@ fun SettingsScreen(
     val activity = LocalActivity.current
     val selectedLanguage = AppLanguage.read(context)
     val update by vm.updates.state.collectAsStateWithLifecycle()
-    val soundConfig by vm.settings.soundSettings.collectAsStateWithLifecycle(DspConfig())
+    val soundConfig by vm.settings.soundSettings.collectAsStateWithLifecycle(initialValue = null)
     val outputState by vm.output.collectAsStateWithLifecycle()
     val timer by vm.playback.sleepTimer.collectAsStateWithLifecycle()
     var picker by rememberSaveable { mutableStateOf<SettingsPicker?>(null) }
     var volumeWarning by rememberSaveable { mutableStateOf(false) }
     val selectedGlass = GlassQuality.entries.firstOrNull { it.name == prefs.glassQuality } ?: GlassQuality.HIGH
     val selectedAppearance = appearanceOptions.firstOrNull { it.first == prefs.theme } ?: appearanceOptions.first()
-    val soundMode = if (soundConfig.mode == SoundMode.ENHANCE) "Aurio Enhance" else "Aurio Direct"
+    val soundMode = when (soundConfig?.mode) {
+        SoundMode.ENHANCE -> "Aurio Enhance"
+        SoundMode.DIRECT -> "Aurio Direct"
+        null -> null
+    }
+    val selectedPlaybackLabel = playbackOptions.first { it.first == prefs.mode }.second
+    val usbModeWithBreaks = stringResource(R.string.crafted_settings_usb_mode_wrap)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -81,24 +86,31 @@ fun SettingsScreen(
                 update.check == CheckPhase.UpToDate -> stringResource(R.string.crafted_update_up_to_date)
                 else -> null
             }
-            CraftedRow(stringResource(R.string.update_title), value = updateSummary, icon = Icons.Rounded.SystemUpdate, onClick = updates)
+            CraftedRow(
+                stringResource(R.string.update_title), value = updateSummary,
+                icon = Icons.Rounded.SystemUpdate, onClick = updates,
+                titleWithBreaks = stringResource(R.string.crafted_settings_update_wrap),
+            )
         }
         CraftedGroup(stringResource(R.string.crafted_general_settings)) {
             CraftedRow(
                 stringResource(R.string.language_title), value = stringResource(selectedLanguage.label),
                 icon = Icons.Rounded.Language, enabled = activity != null,
                 onClick = { picker = SettingsPicker.Language },
+                titleWithBreaks = stringResource(R.string.crafted_settings_language_wrap),
             )
             CraftedDivider()
             CraftedRow(
                 stringResource(R.string.sleep_timer_title), value = sleepTimerSummary(timer),
                 icon = Icons.Rounded.Timer, onClick = sleepTimer,
+                titleWithBreaks = stringResource(R.string.crafted_settings_sleep_timer_wrap),
             )
         }
         CraftedGroup(stringResource(R.string.settings_sound)) {
             CraftedRow(
-                "Aurio Enhance / Direct", value = soundMode,
+                stringResource(R.string.crafted_settings_sound_mode), value = soundMode,
                 icon = Icons.Rounded.Equalizer, onClick = sound,
+                titleWithBreaks = stringResource(R.string.crafted_settings_sound_mode_wrap),
             )
             CraftedDivider()
             CraftedRow(
@@ -106,12 +118,14 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_audio_output),
                 value = outputState.actual?.displayName() ?: stringResource(R.string.audio_output_unconfirmed),
                 icon = Icons.Rounded.SpeakerGroup, onClick = output,
+                titleWithBreaks = stringResource(R.string.crafted_settings_switch_output_wrap),
             )
             CraftedDivider()
             CraftedRow(
                 stringResource(R.string.audio_output_playback_method),
-                value = stringResource(playbackOptions.first { it.first == prefs.mode }.second),
+                value = stringResource(selectedPlaybackLabel),
                 icon = Icons.Rounded.Tune, onClick = { picker = SettingsPicker.PlaybackMethod },
+                valueWithBreaks = usbModeWithBreaks.takeIf { selectedPlaybackLabel == R.string.settings_mode_usb },
             )
         }
         CraftedGroup(stringResource(R.string.settings_appearance)) {
@@ -123,6 +137,7 @@ fun SettingsScreen(
             CraftedRow(
                 stringResource(R.string.settings_glass_quality), value = stringResource(selectedGlass.label),
                 icon = Icons.Rounded.Layers, onClick = { picker = SettingsPicker.Glass },
+                titleWithBreaks = stringResource(R.string.crafted_settings_glass_quality_wrap),
             )
             CraftedDivider()
             LauncherIconPicker()
@@ -204,10 +219,14 @@ fun SettingsScreen(
             CraftedGroup(modifier = Modifier.selectableGroup()) {
                 playbackOptions.forEachIndexed { index, (mode, label) ->
                     if (index > 0) CraftedDivider()
-                    CraftedCheckRow(stringResource(label), prefs.mode == mode, {
-                        dismiss()
-                        if (mode == OutputMode.BIT_PERFECT) volumeWarning = true else vm.mode(mode)
-                    })
+                    CraftedCheckRow(
+                        stringResource(label), selected = prefs.mode == mode,
+                        onClick = {
+                            dismiss()
+                            if (mode == OutputMode.BIT_PERFECT) volumeWarning = true else vm.mode(mode)
+                        },
+                        titleWithBreaks = usbModeWithBreaks.takeIf { mode == OutputMode.USB_HIGH_QUALITY },
+                    )
                 }
             }
             CraftedNote(stringResource(R.string.settings_mode_fallback))

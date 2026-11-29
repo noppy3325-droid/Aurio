@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import jp.noppy.lumamusic.data.SettingsRepository
 import jp.noppy.lumamusic.ui.StandbyWindow
+import jp.noppy.lumamusic.ui.standbyWindowBrightness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,13 +60,18 @@ class StandbySettingsDeviceTest {
     @Test
     fun windowRestoresBrightnessAndKeepAwakeOnPauseAndWhenDisabled() {
         val brightness = mutableStateOf<Float?>(null)
+        val dimmed = mutableStateOf(false)
         val keepAwake = mutableStateOf(false)
         val keepOn = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         ActivityScenario.launch(AurioActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.window.clearFlags(keepOn)
                 activity.window.attributes = activity.window.attributes.apply { screenBrightness = .47f }
-                activity.setContent { StandbyWindow(keepAwake.value, brightness.value) }
+                activity.setContent {
+                    val preferred = brightness.value
+                    val activeBrightness = standbyWindowBrightness(preferred != null, dimmed.value, preferred ?: .35f)
+                    StandbyWindow(keepAwake.value, activeBrightness)
+                }
             }
             fun checkWindow(expected: Float, awake: Boolean) {
                 val timeout = SystemClock.uptimeMillis() + 4_000
@@ -82,17 +88,22 @@ class StandbySettingsDeviceTest {
                 fail("Expected standby brightness $expected and keep-awake=$awake")
             }
             checkWindow(.47f, false)
+            scenario.onActivity { dimmed.value = true }
+            checkWindow(.47f, false)
             scenario.onActivity { brightness.value = .24f; keepAwake.value = true }
+            checkWindow(.02f, true)
+            scenario.onActivity { dimmed.value = false }
             checkWindow(.24f, true)
             scenario.moveToState(Lifecycle.State.STARTED)
             checkWindow(.47f, false)
             scenario.moveToState(Lifecycle.State.RESUMED)
             checkWindow(.24f, true)
-            scenario.onActivity { brightness.value = null; keepAwake.value = false }
+            scenario.onActivity { brightness.value = null; dimmed.value = true; keepAwake.value = false }
             checkWindow(.47f, false)
             scenario.onActivity {
                 it.window.addFlags(keepOn)
                 brightness.value = .24f
+                dimmed.value = false
                 keepAwake.value = true
             }
             checkWindow(.24f, true)

@@ -17,18 +17,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,12 +69,13 @@ internal fun PlayerScreen(
     val outputState by vm.output.collectAsStateWithLifecycle()
     var menu by rememberSaveable { mutableStateOf(false) }
     val detailsHeight = remember { mutableIntStateOf(0) }
+    var presentedArtwork by remember { mutableStateOf(artworkScene ?: PlayerArtworkScene.Default) }
     val playerColors = artworkPlayerColors(artworkScene)
     MaterialTheme(colorScheme = playerColors) {
         LiquidBackdropHost(
             Modifier.fillMaxSize(),
             content = {
-                PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, panel != "player") {
+                PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, panel != "player", { presentedArtwork = it }) {
                     detailsHeight.intValue
                 }
             },
@@ -77,6 +84,50 @@ internal fun PlayerScreen(
                     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                         val compact = wide || maxHeight < 710.dp
                         val compactDetailsHeight = maxHeight * if (maxHeight < 570.dp) .78f else .72f
+                        val density = LocalDensity.current
+                        val direction = LocalLayoutDirection.current
+                        val insets = WindowInsets.safeDrawing
+                        val topInset = insets.getTop(density)
+                        val leftInset = insets.getLeft(density, direction)
+                        val rightInset = insets.getRight(density, direction)
+                        val usableWidth = with(density) { maxWidth.toPx() }
+                        val usableHeight = with(density) { maxHeight.toPx() }
+                        val margin = with(density) { LumaSpacing.Page.toPx() }
+                        val buttonWidth = with(density) { 48.dp.toPx() }
+                        val sampleRadius = with(density) { 13.dp.toPx() }
+                        val measuredDetails = detailsHeight.intValue
+                        val heightOfControls = if (measuredDetails > 0) measuredDetails.toFloat() else usableHeight * .42f
+                        val artworkHeight = usableHeight + topInset - heightOfControls + with(density) { 96.dp.toPx() }
+                        val albumStyle = MaterialTheme.typography.labelMedium
+                        val textMeasurer = rememberTextMeasurer()
+                        val albumWidth = remember(album, albumStyle, textMeasurer) {
+                            if (album.isEmpty()) 0 else textMeasurer.measure(album, style = albumStyle, maxLines = 1, softWrap = false).size.width
+                        }
+                        val samples = remember(presentedArtwork, wide, panel, usableWidth, artworkHeight, topInset,
+                            leftInset, rightInset, margin, buttonWidth, sampleRadius, albumWidth, direction) {
+                            val map = presentedArtwork.ambient.controlLuminance.takeUnless { wide || panel != "player" || artworkHeight <= 0f }
+                            if (map == null) null else {
+                                val photo = Size(usableWidth + leftInset + rightInset, artworkHeight)
+                                val first = margin + buttonWidth / 2f
+                                val y = topInset + buttonWidth / 2f
+                                fun sample(from: Float, to: Float): ArtworkLuminance {
+                                    val (x0, x1) = if (direction == LayoutDirection.Ltr) {
+                                        leftInset + from to leftInset + to
+                                    } else photo.width - rightInset - to to photo.width - rightInset - from
+                                    return map.sampleTopCrop(Rect(x0, y - sampleRadius, x1, y + sampleRadius), photo)
+                                }
+                                val albumStart = margin + buttonWidth * 1.35f
+                                val albumEnd = (albumStart + albumWidth).coerceAtMost(usableWidth - margin - buttonWidth)
+                                Triple(
+                                    sample(first - sampleRadius, first + sampleRadius),
+                                    sample(usableWidth - first - sampleRadius, usableWidth - first + sampleRadius),
+                                    sample(albumStart, albumEnd.coerceAtLeast(albumStart)),
+                                )
+                            }
+                        }
+                        val closeInk = rememberPlayerControlInk(samples?.first, 3f)
+                        val menuInk = rememberPlayerControlInk(samples?.second, 3f)
+                        val albumInk = rememberPlayerControlInk(samples?.third, 4.5f)
                         val chrome = Modifier.graphicsLayer {
                             val progress = sheet.progress
                             alpha = ((progress - PlayerControlHandoff) / (1f - PlayerControlHandoff)).coerceIn(0f, 1f)
@@ -93,7 +144,8 @@ internal fun PlayerScreen(
                         }
                         val header: @Composable (Modifier) -> Unit = { modifier ->
                             Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                PlayerGlassButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_close), close, iconSize = 27.dp)
+                                PlayerGlassButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_close), close,
+                                    iconSize = 24.dp, ink = closeInk)
                                 Box(
                                     Modifier.weight(1f).fillMaxHeight().playerSheetDrag(sheet, opening = false).padding(start = 8.dp),
                                     contentAlignment = Alignment.CenterStart
@@ -101,15 +153,15 @@ internal fun PlayerScreen(
                                     if (album.isNotEmpty()) {
                                         TrackText(
                                             album,
-                                            Modifier.widthIn(max = 248.dp).liquidSurface(radius = 50)
+                                            Modifier.widthIn(max = 248.dp).background(albumInk.background, CircleShape)
                                                 .padding(horizontal = 12.dp, vertical = 5.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
+                                            style = albumStyle,
+                                            color = albumInk.foreground,
                                         )
                                     }
                                 }
                                 Box {
-                                    PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_menu), { menu = true }, active = menu)
+                                    PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_menu), { menu = true }, active = menu, ink = menuInk)
                                     AurioMenu(menu, { menu = false }) {
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.player_vinyl_standby)) },
@@ -211,7 +263,12 @@ internal fun SharedPlayerControls(
             if (artist.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 val artistStyle = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium
-                TrackText(artist, style = artistStyle, color = playerColors.onSurfaceVariant)
+                if (LocalReducedMotion.current) TrackText(artist, style = artistStyle, color = playerColors.onSurfaceVariant)
+                else key(playback.mediaId, playback.index) {
+                    CompositionLocalProvider(LocalContentColor provides playerColors.onSurfaceVariant) {
+                        MarqueeText(artist, style = artistStyle)
+                    }
+                }
             }
         }
         PlayerGlassButton(
@@ -220,6 +277,7 @@ internal fun SharedPlayerControls(
             { track?.let { vm.favorite(it.uri) } },
             enabled = track != null,
             active = favorite,
+            selection = favorite,
             tint = if (favorite) playerColors.primary else Color.White,
         )
     }
@@ -241,17 +299,25 @@ internal fun PlayerGlassButton(
     action: () -> Unit,
     enabled: Boolean = true,
     active: Boolean = false,
-    tint: Color = Color.White,
+    tint: Color = Color.Unspecified,
     iconSize: Dp = 22.dp,
+    ink: PlayerControlInk = PlayerControlInk(),
+    selection: Boolean? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    IconButton(action, modifier = Modifier.size(48.dp), enabled = enabled, interactionSource = interactionSource) {
-        Box(
-            Modifier.size(38.dp).aurioPressScale(interactionSource).liquidSurface(radius = 50)
-                .border(1.dp, Color.White.copy(alpha = if (active) .28f else .12f), CircleShape),
+    val foreground = if (tint == Color.Unspecified) ink.foreground else tint
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(interactionSource = interactionSource, indication = null,
+            enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = action)
+            .semantics { if (selection != null) selected = selection },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(34.dp).aurioPressScale(interactionSource).background(
+            if (active && selection == null && ink.protection == 0f) foreground.copy(alpha = .09f) else ink.background,
+            CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) tint else tint.copy(alpha = .38f))
+            Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
         }
     }
 }

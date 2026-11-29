@@ -31,27 +31,42 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import jp.noppy.lumamusic.R
 
 @Composable
 internal fun CraftedPageHeader(title: String, onBack: () -> Unit, backLabel: String = stringResource(R.string.settings_back)) {
+    CraftedPageHeader(title, onBack, backLabel) {}
+}
+
+@Composable
+internal fun CraftedPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    backLabel: String = stringResource(R.string.settings_back),
+    trailing: @Composable () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         CraftedIconButton(Icons.AutoMirrored.Rounded.ArrowBack, backLabel, onBack)
         Text(
             title,
-            Modifier.padding(start = 8.dp).semantics { heading() },
+            Modifier.weight(1f).padding(start = 8.dp).semantics { heading() },
             style = MaterialTheme.typography.headlineLarge,
         )
+        trailing()
     }
 }
 
@@ -105,12 +120,19 @@ internal fun CraftedRow(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    titleWithBreaks: String? = null,
+    valueWithBreaks: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val action = if (onClick == null) Modifier else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-    CraftedRowLayout(title, subtitle, value, icon, enabled, action, trailing = trailing ?: if (onClick != null) {
-        { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    } else null)
+    CraftedRowLayout(
+        title, subtitle, value, icon, enabled, action,
+        titleWithBreaks = titleWithBreaks,
+        valueWithBreaks = valueWithBreaks,
+        trailing = trailing ?: if (onClick != null) {
+            { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else null,
+    )
 }
 
 @Composable
@@ -121,12 +143,14 @@ internal fun CraftedCheckRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    titleWithBreaks: String? = null,
     leading: @Composable (() -> Unit)? = null,
 ) {
     CraftedRowLayout(
         title, subtitle, null, icon, enabled,
         Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
         leading = leading,
+        titleWithBreaks = titleWithBreaks,
         trailing = {
             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                 if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
@@ -175,39 +199,106 @@ private fun CraftedRowLayout(
     enabled: Boolean,
     modifier: Modifier,
     leading: @Composable (() -> Unit)? = null,
+    titleWithBreaks: String? = null,
+    valueWithBreaks: String? = null,
     trailing: @Composable (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else .44f
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val detailStyle = MaterialTheme.typography.bodySmall
+    val detailColor = colors.onSurfaceVariant.copy(alpha = alpha)
+    val gap = 12.dp
+    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+    val textMeasurer = rememberTextMeasurer()
+    val announcesValue = value != null && modifier != Modifier
     Row(
         modifier.fillMaxWidth().heightIn(min = 54.dp)
             .semantics {
-                if (modifier != Modifier) contentDescription = title
-                if (value != null) stateDescription = value
+                if (announcesValue && value != null) stateDescription = value
             }.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         if (leading != null) leading()
-        else if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant.copy(alpha = alpha))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface.copy(alpha = alpha))
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant.copy(alpha = alpha))
+        else if (icon != null) {
+            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = detailColor)
             }
         }
-        if (value != null) {
-            Text(
-                value,
-                modifier = Modifier.weight(.92f),
-                color = colors.onSurfaceVariant.copy(alpha = alpha),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.End,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val width = constraints.maxWidth
+            val layout = remember(textMeasurer, title, titleWithBreaks, value, valueWithBreaks, titleStyle, detailStyle, width, gapPx) {
+                textMeasurer.craftedRowText(title, titleWithBreaks, value, valueWithBreaks, titleStyle, detailStyle, width, gapPx)
+            }
+            val valueForTextSemantics = if (announcesValue) null else value
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CraftedRowLabel(
+                        layout.title, title,
+                        style = titleStyle,
+                        color = colors.onSurface.copy(alpha = alpha),
+                    )
+                    if (subtitle != null) Text(subtitle, color = detailColor, style = detailStyle)
+                    if (!layout.inline && layout.value != null) {
+                        CraftedRowLabel(layout.value, valueForTextSemantics, detailStyle, detailColor)
+                    }
+                }
+                if (layout.inline && layout.value != null) {
+                    CraftedRowLabel(layout.value, valueForTextSemantics, detailStyle, detailColor)
+                }
+            }
         }
         trailing?.invoke()
+    }
+}
+
+private data class CraftedRowText(val title: String, val value: String?, val inline: Boolean)
+
+private fun TextMeasurer.craftedRowText(
+    title: String,
+    titleWithBreaks: String?,
+    value: String?,
+    valueWithBreaks: String?,
+    titleStyle: TextStyle,
+    valueStyle: TextStyle,
+    width: Int,
+    gap: Int,
+): CraftedRowText {
+    val titleWidth = measure(title, titleStyle, softWrap = false).size.width
+    val valueLayout = value?.let { measure(it, valueStyle, softWrap = false) }
+    val valueWidth = valueLayout?.size?.width ?: 0
+    if (valueLayout != null) {
+        val inlineTitleWidth = (width - valueWidth) - gap
+        if (valueLayout.lineCount == 1 && valueWidth <= width / 2 && inlineTitleWidth >= 0) {
+            if (titleWidth <= inlineTitleWidth) return CraftedRowText(title, value, inline = true)
+            // Break beside the value only when giving the title the full width would still wrap it.
+            if (titleWidth > width && titleWithBreaks != null &&
+                measure(titleWithBreaks, titleStyle, softWrap = false).size.width <= inlineTitleWidth
+            ) {
+                return CraftedRowText(titleWithBreaks, value, inline = true)
+            }
+        }
+    }
+    val visibleTitle = if (titleWidth <= width) title else titleWithBreaks
+        ?.takeIf { measure(it, titleStyle, softWrap = false).size.width <= width } ?: title
+    val visibleValue = if (valueWithBreaks != null && valueWidth > width &&
+        measure(valueWithBreaks, valueStyle, softWrap = false).size.width <= width
+    ) valueWithBreaks else value
+    return CraftedRowText(visibleTitle, visibleValue, inline = false)
+}
+
+@Composable
+private fun CraftedRowLabel(displayedText: String, accessibleText: String?, style: TextStyle, color: Color) {
+    if (displayedText == accessibleText) {
+        Text(displayedText, style = style, color = color)
+    } else {
+        Box(Modifier.clearAndSetSemantics { if (accessibleText != null) text = AnnotatedString(accessibleText) }) {
+            Text(displayedText, style = style, color = color)
+        }
     }
 }
 

@@ -13,9 +13,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import kotlin.math.abs
+
+internal val DockTouchSize = 48.dp
+internal val DockNavPadding = 4.dp
+internal val CompactMiniPadding = 4.dp
+
+internal fun Density.compactDockNavWidth(tabCount: Int): Dp =
+    (tabCount * DockTouchSize.roundToPx() + 2 * DockNavPadding.roundToPx()).toDp()
+
+internal fun Density.compactDockFits(width: Dp, tabCount: Int): Boolean {
+    // The mini player reserves one 48dp cell each for track gestures and Play/Pause.
+    // The title uses any room left inside the track cell after the artwork.
+    val miniWidth = 2 * (DockTouchSize.roundToPx() + CompactMiniPadding.roundToPx())
+    return fontScale <= 1.3f &&
+        width.roundToPx() >= compactDockNavWidth(tabCount).roundToPx() + LumaSpacing.Small.roundToPx() + miniWidth
+}
 
 /** Observes vertical travel already handled by the page without consuming any input. */
 internal class DockScroll(private val collapseDistance: Float, private val expandDistance: Float) : NestedScrollConnection {
@@ -54,7 +71,8 @@ internal fun PlaybackDock(
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
-    val fontScale = LocalDensity.current.fontScale
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
     val navHeight = maxOf(64.dp, (48 + 16 * fontScale).dp)
     val miniHeight = maxOf(64.dp, (10 + 42 * fontScale).dp)
     val compactHeight = maxOf(56.dp, (10 + 38 * fontScale).dp)
@@ -64,17 +82,15 @@ internal fun PlaybackDock(
 
     BoxWithConstraints(modifier.widthIn(max = 540.dp).fillMaxWidth().height(reservedHeight)) {
         val availableWidth = maxWidth
-        val tabRowWidth = 48.dp * LumaTabs.size + 8.dp
+        val tabRowWidth = density.compactDockNavWidth(LumaTabs.size)
         val capsuleGap = LumaSpacing.Small
-        // Budget for artwork, its spacing, the title and artist column, and Play/Pause.
-        val compactMiniWidth = 30.dp + 6.dp + 48.dp * fontScale.coerceAtLeast(1f) + 8.dp + 48.dp
-        val hasRoom = availableWidth >= tabRowWidth + capsuleGap + compactMiniWidth && fontScale <= 1.3f
+        val hasRoom = density.compactDockFits(availableWidth, LumaTabs.size)
         val progress by animateFloatAsState(
             if (compact && hasRoom && miniPlayer != null) 1f else 0f,
             if (reduced) snap() else spring(dampingRatio = .92f, stiffness = Spring.StiffnessMedium),
             label = "dock collapse",
         )
-        val amount = progress.coerceIn(0f, 1f)
+        val amount = if (hasRoom) progress.coerceIn(0f, 1f) else 0f
         val expandedNavWidth = minOf(416.dp, availableWidth)
         fun phase(start: Float, end: Float): Float {
             val t = ((amount - start) / (end - start)).coerceIn(0f, 1f)

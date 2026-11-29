@@ -13,6 +13,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
+internal fun standbyWindowBrightness(fixed: Boolean, dimmed: Boolean, preferred: Float): Float? = when {
+    !fixed -> null
+    dimmed -> .02f
+    else -> preferred
+}
+
 @Composable
 internal fun StandbyWindow(keepAwake: Boolean, brightness: Float?) {
     val window = LocalActivity.current?.window ?: return

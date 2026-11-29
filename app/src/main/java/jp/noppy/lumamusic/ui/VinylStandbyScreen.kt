@@ -80,11 +80,7 @@ internal fun VinylStandbyScreen(
             minute++
         }
     }
-    val brightness = when {
-        dimmed -> .02f
-        prefs.standbyFixedBrightness -> prefs.brightness
-        else -> null
-    }
+    val brightness = standbyWindowBrightness(prefs.standbyFixedBrightness, dimmed, prefs.brightness)
     StandbyWindow(prefs.keepAwake, brightness)
 
     MaterialTheme(colorScheme = colors) {
@@ -131,7 +127,7 @@ internal fun VinylStandbyScreen(
                                         PlayerGlassButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_standby_menu), { menu = true }, active = menu)
                                         AurioMenu(menu, { menu = false }) {
                                             DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.player_standby_brightness)) },
+                                                text = { Text(stringResource(if (prefs.standbyFixedBrightness) R.string.player_standby_brightness else R.string.player_standby_dim_display)) },
                                                 leadingIcon = { Icon(Icons.Rounded.Brightness4, null) },
                                                 onClick = { dimmed = !dimmed; menu = false },
                                             )

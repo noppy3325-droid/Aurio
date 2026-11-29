@@ -35,7 +35,7 @@
     <string name="settings_standby_clock">Show clock</string>
     <string name="settings_standby_lyrics">Show lyrics</string>
     <string name="settings_standby_brightness">StandBy brightness</string>
-    <string name="settings_standby_help">Applies while StandBy is visible. Low brightness and small shifts help reduce burn-in.</string>
+    <string name="settings_standby_help">StandBy overrides screen brightness only when fixed brightness is enabled. A dimmer display and small shifts help reduce burn-in.</string>
     <string name="settings_system">System integration</string>
     <string name="settings_media_session">Control playback from notifications, the lock screen and headset buttons. Additional system controls vary by device and OS version.</string>
     <string name="settings_background_open">Background playback settings</string>

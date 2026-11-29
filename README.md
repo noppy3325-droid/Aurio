@@ -6,7 +6,7 @@
 
 Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v1.9.0 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.0/Aurio-1.9.0.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+[v1.9.1 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.1/Aurio-1.9.1.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 
@@ -16,9 +16,9 @@ Android 10以上 · オフライン再生 · オープンソース
 
 | ライブラリ | 再生画面 | サウンド |
 |:---:|:---:|:---:|
-| <img src="docs/qa/crafted-v1.9.0/after/dock-compact.png" width="250" alt="ナビゲーションとミニプレイヤーを縮小表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.0/after/player.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
+| <img src="docs/qa/crafted-v1.9.1/after/dock-360.png" width="250" alt="360dp幅でナビゲーションとミニプレイヤーを縮小表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.1/after/player-mixed.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
 
-<img src="docs/qa/crafted-v1.9.0/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
+<img src="docs/qa/crafted-v1.9.1/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
 
 *画面の楽曲名とアートワークはテスト用に生成したものです。*
 
@@ -58,7 +58,7 @@ v1.8.0でダウンロード後の更新ボタンが反応しない場合は、�
 
 ### 横置きスタンバイ
 
-再生画面のメニューから「横置きスタンバイ」を選び、本体を横向きにします。再生中はジャケットと盤が一緒に回り、曲が替わると盤を交換します。シークや音量調整は右側の操作から行えます。 [動作録画](docs/qa/crafted-v1.9.0/after/vinyl.mp4)
+再生画面のメニューから「横置きスタンバイ」を選び、本体を横向きにします。再生中はジャケットと盤が一緒に回り、曲が替わると盤を交換します。シークや音量調整は右側の操作から行えます。 [動作録画](docs/qa/crafted-v1.9.1/after/standby.mp4)
 
 ### 再生記録
 

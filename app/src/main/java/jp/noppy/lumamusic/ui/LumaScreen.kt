@@ -257,7 +257,7 @@ import kotlin.math.roundToInt
                                 .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
                             val miniPlayer: (@Composable (Modifier, Float) -> Unit)? =
                                 if (hasMiniPlayer) ({ dockModifier, compact ->
-                                    MiniPlayerRoute(vm, selected, sheet, dockModifier, compact)
+                                    MiniPlayerRoute(vm, playback, selected, sheet, dockModifier, compact)
                                 }) else null
                             PlaybackDock(
                                 pager, dockScroll.compact, canSwipeTabs, ::selectTab,
@@ -342,12 +342,13 @@ import kotlin.math.roundToInt
 
 @Composable private fun MiniPlayerRoute(
     vm: LumaViewModel,
+    playback: PlaybackUi,
     track: Track?,
     sheet: PlayerSheetState,
     modifier: Modifier,
     compact: Float,
 ) {
-    val playback by vm.playback.state.collectAsStateWithLifecycle()
+    val playbackState = vm.playback.state.collectAsStateWithLifecycle()
     val currentTrack = track?.takeIf { it.uri == playback.mediaId }
     val display = playback.copy(
         title = currentTrack?.title ?: playback.title,
@@ -359,10 +360,22 @@ import kotlin.math.roundToInt
     val reduced = LocalReducedMotion.current
     val currentDisplay = rememberUpdatedState(display)
     val currentReduced = rememberUpdatedState(reduced)
+    val progress = remember(playbackState, motion, currentDisplay, currentReduced) {
+        derivedStateOf {
+            val playing = playbackState.value
+            val presented = motion.base.takeUnless { currentReduced.value } ?: currentDisplay.value
+            if (presented.index == playing.index && presented.mediaId == playing.mediaId &&
+                presented.mediaItemTransition == playing.mediaItemTransition
+            ) {
+                miniPlayerFraction(playing.position, playing.duration)
+            } else null
+        }
+    }
     LaunchedEffect(display.index, display.mediaId) { motion.observe(display) }
     SideEffect { sheet.miniCompactness = compact }
     LumaGlassMiniPlayer(
         display,
+        progress,
         modifier = modifier.onGloballyPositioned { sheet.miniBounds = it.boundsInRoot() }
             .graphicsLayer { alpha = if (sheet.active) 0f else 1f },
         trackGesture = Modifier.miniPlayerDrag(sheet, motion, currentDisplay, currentReduced, vm.playback),

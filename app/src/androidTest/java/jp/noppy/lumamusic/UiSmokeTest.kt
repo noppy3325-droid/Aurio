@@ -272,8 +272,24 @@ class UiSmokeTest {
             eventually("duration ranking") { rankingShows(longest.title, frequent.title) }
             click("履歴")
             eventually("dated listening history") { textPresent(longest.title) && !textPresent("合計再生時間") }
+            click("消去")
+            eventually("clear confirmation identifies the records") {
+                textPresent("再生記録を消去") && textPresent("キャンセル")
+            }
+            click("キャンセル")
+            eventually("cancel keeps listening history") {
+                !textPresent("再生記録を消去") && textPresent(longest.title)
+            }
             click("戻る")
             eventually("return to home") { textPresent("最近再生した曲") }
+            click("再生記録")
+            eventually("reopening restores the history section") {
+                textPresent(longest.title) && !textPresent("合計再生時間")
+            }
+            click("まとめ")
+            eventually("reopening preserves the independent duration ranking") {
+                rankingShows(longest.title, frequent.title)
+            }
         } finally {
             activity?.let { current -> main { current.finish() } }
             app.database.withTransaction {
@@ -672,7 +688,7 @@ class UiSmokeTest {
                 playingFixture
             }
             val density = context.resources.displayMetrics
-            if (density.widthPixels / density.density >= 368f && context.resources.configuration.fontScale <= 1.3f) {
+            if (density.widthPixels / density.density >= 359f && context.resources.configuration.fontScale <= 1.3f) {
                 fun dockBounds(label: String) = nodes().filter {
                     it.text?.toString() == label || it.contentDescription?.toString() == label
                 }.map { android.graphics.Rect().also(it::getBoundsInScreen) }.maxByOrNull { it.centerY() }

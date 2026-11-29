@@ -35,7 +35,7 @@
     <string name="settings_standby_clock">時計を表示</string>
     <string name="settings_standby_lyrics">歌詞を表示</string>
     <string name="settings_standby_brightness">スタンバイ画面の明るさ</string>
-    <string name="settings_standby_help">前面表示中だけ有効です。低輝度と微小な位置移動で焼き付きを軽減します。</string>
+    <string name="settings_standby_help">明るさの上書きは、固定の明るさを有効にした場合だけ行います。暗い表示と小さな位置移動で焼き付きを軽減します。</string>
     <string name="settings_system">システムとの連携</string>
     <string name="settings_media_session">MediaSessionによる通知・ロック画面・イヤホン操作に対応。HyperIslandの表示は端末・地域・OSに依存します。実表示の確認前は未検証として扱います。</string>
     <string name="settings_background_open">バックグラウンド再生の端末設定</string>

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,15 +31,17 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
     val history by vm.history.collectAsStateWithLifecycle()
     val playback by vm.playbackSummary.collectAsStateWithLifecycle()
     val recommendations by vm.homeFeed.collectAsStateWithLifecycle()
-    var recordsTab by rememberSaveable { mutableStateOf<RecordsTab?>(null) }
+    var showRecords by rememberSaveable { mutableStateOf(false) }
+    var recordsTab by rememberSaveable { mutableStateOf(RecordsTab.Summary) }
+    val recordsState = rememberSaveableStateHolder()
     val homeList = rememberLazyListState()
     val featuredList = rememberLazyListState()
     val frequentList = rememberLazyListState()
     val rediscoverList = rememberLazyListState()
     var touchInProgress by remember { mutableStateOf(false) }
     var displayedFeed by remember { mutableStateOf(recommendations) }
-    LaunchedEffect(recommendations, active, recordsTab == null) {
-        if (active && recordsTab == null) {
+    LaunchedEffect(recommendations, active, showRecords) {
+        if (active && !showRecords) {
             snapshotFlow {
                 !touchInProgress && !homeList.isScrollInProgress && !featuredList.isScrollInProgress &&
                     !frequentList.isScrollInProgress && !rediscoverList.isScrollInProgress
@@ -46,7 +49,7 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
             displayedFeed = recommendations
         }
     }
-    BackHandler(active && recordsTab != null) { recordsTab = null }
+    BackHandler(active && showRecords) { showRecords = false }
     val byUri = remember(tracks) { tracks.associateBy { it.uri } }
     val availableHistory = remember(history, byUri) {
         val byStableId by lazy(LazyThreadSafetyMode.NONE) { tracks.associateBy { stableTrackId(it.uri) } }
@@ -60,11 +63,13 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
     val frequent = remember(displayedFeed.frequent, byUri) { displayedFeed.frequent.mapNotNull(byUri::get) }
     val rediscover = remember(displayedFeed.rediscover, byUri) { displayedFeed.rediscover.mapNotNull(byUri::get) }
     val favorites = remember(users) { users.filter { it.favorite }.map { it.uri }.toSet() }
-    recordsTab?.let { tab ->
-        ListeningRecordsScreen(
-            vm, tab, { recordsTab = it }, { recordsTab = null }, history.isNotEmpty(),
-            availableHistory, favorites, playlists, playback, bottomContentPadding, openPlayer,
-        )
+    if (showRecords) {
+        recordsState.SaveableStateProvider("listening-records") {
+            ListeningRecordsScreen(
+                vm, recordsTab, { recordsTab = it }, { showRecords = false }, history.isNotEmpty(),
+                availableHistory, favorites, playlists, playback, bottomContentPadding, openPlayer,
+            )
+        }
         return
     }
 
@@ -87,7 +92,7 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
         item {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.common_home), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-                TextButton({ recordsTab = RecordsTab.Summary }) {
+                TextButton({ showRecords = true }) {
                     Icon(Icons.Rounded.BarChart, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.common_listening_records))
@@ -126,7 +131,10 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
             item(key = "recent") {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.home_recent), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    TextButton({ recordsTab = RecordsTab.History }) { Text(stringResource(R.string.common_view_all)) }
+                    TextButton({
+                        recordsTab = RecordsTab.History
+                        showRecords = true
+                    }) { Text(stringResource(R.string.common_view_all)) }
                 }
             }
             if (history.isEmpty()) item {

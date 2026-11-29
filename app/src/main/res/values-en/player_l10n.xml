@@ -44,6 +44,7 @@
     <string name="player_standby_exit">Exit standby</string>
     <string name="player_standby_menu">Standby menu</string>
     <string name="player_standby_brightness">Toggle brightness</string>
+    <string name="player_standby_dim_display">Toggle dim display</string>
     <string name="player_vinyl_record">Vinyl record</string>
     <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_lyrics_load_failed">Couldn’t load lyrics</string>

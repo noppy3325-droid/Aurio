@@ -14,8 +14,8 @@ internal fun BackdropEffectScope.glassOptics(
     effects: GlassEffects,
 ) {
     if (!effects.refraction && !effects.highlight && !effects.tint) return
-    val rim = (if (selection) 8.5f + 2.6f * lift else 6.4f + 1.6f * lift).dp.toPx()
-    val shift = (if (selection) 5.6f + 3.6f * lift else 3.1f + 1.8f * lift).dp.toPx()
+    val rim = (if (selection) 7.8f + 2.3f * lift else 6.4f + 1.6f * lift).dp.toPx()
+    val shift = (if (selection) 5.7f + 2.4f * lift else 3.6f + 1.8f * lift).dp.toPx()
     val quality = if (highQuality) 1.16f else 1f
     runtimeShaderEffect("AurioGlassOptics", GlassShader, "scene") {
         setFloatUniform("extent", size.width, size.height)
@@ -23,8 +23,8 @@ internal fun BackdropEffectScope.glassOptics(
         setFloatUniform("radius", radius)
         setFloatUniform("rimWidth", rim)
         setFloatUniform("travel", if (effects.refraction) shift * quality else 0f)
-        setFloatUniform("rimLight", if (effects.highlight) .23f + .22f * lift else 0f)
-        setFloatUniform("glintWidth", (1.05f + .33f * lift).dp.toPx())
+        setFloatUniform("rimLight", if (effects.highlight) .21f + .16f * lift else 0f)
+        setFloatUniform("glintWidth", (.85f + .27f * lift).dp.toPx())
         setFloatUniform("adaptive", if (effects.tint) 1f else 0f)
         setFloatUniform("darkSurface", if (dark) 1f else 0f)
         setFloatUniform("selectionDepth", if (selection) 1f else 0f)
@@ -69,11 +69,16 @@ private const val GlassShader = """
             // Compress tones that compete with the foreground ink. Both
             // curves retain tonality instead of clipping shadows/highlights
             // to a single luminance, and leave compatible pixels untouched.
-            float lightLift = max(0.0, 0.58 + luminance * 0.39 - luminance);
-            // Work in an approximation of linear light for dark mode so
-            // saturated greens and reds also stay behind the light ink.
+            // Near-neutral list text needs more separation from foreground ink.
+            // Saturated artwork retains more of its shadows and structure.
+            float largest = max(colour.r, max(colour.g, colour.b));
+            float smallest = min(colour.r, min(colour.g, colour.b));
+            float chroma = smoothstep(0.08, 0.46, largest - smallest);
+            float liftFloor = mix(0.58, 0.46, chroma);
+            float lightLift = max(0.0, liftFloor + luminance * (0.97 - liftFloor) - luminance);
             float energy = dot(colour * colour, weights);
-            float darkScale = sqrt(min(1.0, (0.036 + energy * 0.059) / max(energy, 0.001)));
+            float darkLimit = mix(0.102, 0.146, chroma);
+            float darkScale = sqrt(min(1.0, (0.050 + energy * (darkLimit - 0.050)) / max(energy, 0.001)));
             float3 lightened = mix(colour, float3(1.0), lightLift / max(1.0 - luminance, 0.01));
             float3 shaded = colour * darkScale;
             colour = mix(lightened, shaded, darkSurface);

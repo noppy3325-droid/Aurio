@@ -44,6 +44,7 @@
     <string name="player_standby_exit">スタンバイを終了</string>
     <string name="player_standby_menu">スタンバイメニュー</string>
     <string name="player_standby_brightness">明るさ切替</string>
+    <string name="player_standby_dim_display">暗い表示に切り替え</string>
     <string name="player_vinyl_record">レコード盤</string>
     <string name="player_sleep_timer">スリープタイマー</string>
     <string name="player_lyrics_load_failed">歌詞を読み込めませんでした</string>
