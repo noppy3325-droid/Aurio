@@ -35,7 +35,7 @@ object LumaShapes {
     val Pill = RoundedCornerShape(50)
 }
 internal object LumaDock {
-    val HorizontalMargin = 16.dp
+    val HorizontalMargin = 12.dp
     val BottomMargin = 12.dp
     val PanelGap = 10.dp
     val ListClearance = 8.dp

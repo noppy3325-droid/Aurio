@@ -165,10 +165,20 @@ internal fun CraftedSwitchRow(
     checked: Boolean,
     enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
+) = CraftedSwitchRow(title, checked, enabled, titleWithBreaks = null, onChange = onChange)
+
+@Composable
+internal fun CraftedSwitchRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    titleWithBreaks: String?,
+    onChange: (Boolean) -> Unit,
 ) {
     CraftedRowLayout(
         title, null, null, null, enabled,
         Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        titleWithBreaks = titleWithBreaks,
     ) {
         val colors = MaterialTheme.colorScheme
         val reduced = LocalReducedMotion.current

@@ -12,6 +12,7 @@ internal fun BackdropEffectScope.glassOptics(
     selection: Boolean,
     press: Float,
     effects: GlassEffects,
+    protectForeground: Boolean,
 ) {
     if (!effects.refraction && !effects.highlight && !effects.tint) return
     val rim = (if (selection) 8.6f else 7.2f + press).dp.toPx()
@@ -28,6 +29,8 @@ internal fun BackdropEffectScope.glassOptics(
         setFloatUniform("adaptive", if (effects.tint) 1f else 0f)
         setFloatUniform("darkSurface", if (dark) 1f else 0f)
         setFloatUniform("selectionDepth", if (selection) 1f else 0f)
+        setFloatUniform("foregroundProtection", if (protectForeground) 1f else 0f)
+        setFloatUniform("contrastStep", 9.dp.toPx())
     }
 }
 
@@ -46,6 +49,8 @@ private const val GlassShader = """
     uniform float adaptive;
     uniform float darkSurface;
     uniform float selectionDepth;
+    uniform float foregroundProtection;
+    uniform float contrastStep;
 
     half4 main(float2 pixel) {
         float2 centre = extent * 0.5;
@@ -83,6 +88,15 @@ private const val GlassShader = """
                 colour *= 1.0 - mix(0.024, 0.044, depth);
             }
             colour = min(colour + selectionDepth * mix(0.028, 0.018, depth), float3(1.0));
+            if (foregroundProtection > 0.5 && depth > 0.16 && depth < 0.86) {
+                float2 neighbourPoint = samplePoint + float2(contrastStep, contrastStep * 0.65);
+                half4 neighbour = scene.eval(clamp(neighbourPoint, low, high));
+                float adjacentLuminance = dot(neighbour.rgb / max(neighbour.a, 0.001), weights);
+                float localContrast = smoothstep(0.09, 0.31, abs(luminance - adjacentLuminance));
+                float band = smoothstep(0.16, 0.33, depth) * (1.0 - smoothstep(0.70, 0.86, depth));
+                float safeTone = darkSurface > 0.5 ? 0.21 : 0.90;
+                colour = mix(colour, float3(safeTone), 0.24 * localContrast * band);
+            }
         }
 
         if (rimLight > 0.0) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import jp.noppy.lumamusic.ui.LumaTheme
+import jp.noppy.lumamusic.ui.DockMarqueeText
 import jp.noppy.lumamusic.ui.LocalReducedMotion
 import jp.noppy.lumamusic.ui.MarqueeText
 import jp.noppy.lumamusic.ui.TrackText
@@ -40,6 +41,54 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class TrackTextDeviceTest {
+    @Test fun shortDockTextDoesNotDrawALoopCopyInAWideViewport() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(
+            Intent(instrumentation.targetContext, AurioActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        ) as AurioActivity
+        val lines = AtomicReference<Rect>()
+        val positioned = CountDownLatch(1)
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent {
+                    Box(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding()) {
+                        Column(Modifier.width(264.dp).onGloballyPositioned { coordinates ->
+                            val area = coordinates.boundsInWindow()
+                            val rect = Rect(area.left.toInt(), area.top.toInt(), area.right.toInt(), area.bottom.toInt())
+                            if (!rect.isEmpty && lines.getAndSet(rect) == null) positioned.countDown()
+                        }) {
+                            DockMarqueeText("天ノ弱", MaterialTheme.typography.titleMedium.copy(color = Color.Black))
+                            DockMarqueeText("Akie", MaterialTheme.typography.bodyMedium.copy(color = Color.Black))
+                        }
+                    }
+                }
+            }
+            assertTrue("The title and artist are laid out", positioned.await(10, TimeUnit.SECONDS))
+            Thread.sleep(450)
+            val area = checkNotNull(lines.get())
+            val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                instrumentation.targetContext.getExternalFilesDir(null)?.let { directory ->
+                    java.io.File(directory, "rev4-short-dock-text.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                val pixels = IntArray(area.width() * area.height())
+                bitmap.getPixels(pixels, 0, area.width(), area.left, area.top, area.width(), area.height())
+                val darkColumns = pixels.indices.mapNotNull { index ->
+                    (index % area.width()).takeIf { android.graphics.Color.red(pixels[index]) < 128 }
+                }
+                assertTrue("The text is visible", darkColumns.any { it < area.width() / 4 })
+                assertTrue("The rest of the row has no second copy", darkColumns.none { it >= area.width() / 4 })
+            } finally {
+                bitmap.recycle()
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun playbackMarqueeMovesLongTitleInReducedMotionButKeepsShortTitleStill() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val activity = instrumentation.startActivitySync(

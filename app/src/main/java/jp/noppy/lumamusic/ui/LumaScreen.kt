@@ -81,6 +81,7 @@ import kotlin.math.roundToInt
     var shuffleRipple by remember { mutableStateOf<Offset?>(null) }
     val playerVisible = playback.mediaId != null && sheet.active
     val playerCoversBars by remember(sheet) { derivedStateOf { sheet.progress > .92f } }
+    val playerReachesStatusBar by remember(sheet) { derivedStateOf { sheet.progress == 1f } }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showUpdate by rememberSaveable { mutableStateOf(false) }
     var showSound by rememberSaveable { mutableStateOf(false) }
@@ -172,17 +173,20 @@ import kotlin.math.roundToInt
         keyboard?.hide()
         sheet.open()
     }
+    val openSettings = { showSettings = true }
     LumaTheme(prefs.theme) {
         val scheme = MaterialTheme.colorScheme
         val dark = scheme.background == LumaColors.Dark
         val activity = LocalActivity.current
         val view = LocalView.current
-        val darkSystemBars = dark || (playerVisible && playerCoversBars && !showSound && !showSettings && !showUpdate) || standby.active
+        val displaysPlayer = playerVisible && !showSound && !showSettings && !showUpdate && !standby.active
+        val lightStatusIcons = if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || standby.active
+        val lightNavigationIcons = dark || (displaysPlayer && playerCoversBars) || standby.active
         SideEffect {
             activity?.window?.let { window ->
                 WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !darkSystemBars
-                    isAppearanceLightNavigationBars = !darkSystemBars
+                    isAppearanceLightStatusBars = !lightStatusIcons
+                    isAppearanceLightNavigationBars = !lightNavigationIcons
                 }
             }
         }
@@ -234,7 +238,8 @@ import kotlin.math.roundToInt
                                     val active = !playerVisible && pager.settledPage == index
                                     if (tab == "home") {
                                         HomeScreen(vm, tracks, users, playlists, { picker.launch(null) }, openPlayer,
-                                            bottomContentPadding, active, updateNotice) { showUpdate = true }
+                                            bottomContentPadding, active, updateNotice, openUpdate = { showUpdate = true },
+                                            openSettings = openSettings)
                                     } else if (tab == "search") {
                                         SearchScreen(
                                             vm, tracks, folders, users, playlists, entries, { picker.launch(null) }, openPlayer,
@@ -246,7 +251,7 @@ import kotlin.math.roundToInt
                                             vm, tracks, folders, users, playlists, entries, { picker.launch(null) }, openPlayer,
                                             bottomContentPadding = bottomContentPadding,
                                             section = tab,
-                                            settings = { showSettings = true },
+                                            settings = openSettings,
                                             active = active,
                                             shuffle = libraryShuffle.takeIf { tab == "library" },
                                         )
@@ -273,6 +278,7 @@ import kotlin.math.roundToInt
                                         bottom = LumaDock.BottomMargin,
                                     ),
                                 miniPlayer = miniPlayer,
+                                onExpandNavigation = dockScroll::expand,
                                 onLensOwnershipChanged = { lensOwnsPointer = it },
                             )
                             val libraryVisible = LumaTabs[pager.settledPage].key == "library" && !pager.isScrollInProgress
@@ -378,7 +384,7 @@ import kotlin.math.roundToInt
         display,
         progress,
         modifier = modifier.onGloballyPositioned { sheet.miniBounds = it.boundsInRoot() }
-            .graphicsLayer { alpha = if (sheet.active) 0f else 1f },
+            .graphicsLayer { alpha = if (sheet.progress > 0f) 0f else 1f },
         trackGesture = Modifier.miniPlayerDrag(sheet, motion, currentDisplay, currentReduced, vm.playback),
         open = sheet::open,
         toggle = vm.playback::toggle,

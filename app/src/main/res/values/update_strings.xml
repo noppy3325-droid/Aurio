@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="update_title">ソフトウェアアップデート</string>
+    <string name="update_back">戻る</string>
     <string name="update_current">現在のバージョン %1$s</string>
     <string name="update_latest">最新の安定版 %1$s</string>
     <string name="update_last_checked">最終確認 %1$s</string>
@@ -32,6 +33,7 @@
     <string name="update_notifications">更新を通知する</string>
     <string name="update_notification_settings">端末の通知設定を開く</string>
     <string name="update_wifi_only">Wi-Fi接続時だけダウンロードする</string>
+    <string name="update_wifi_only_wrap">Wi-Fi接続時だけ\nダウンロードする</string>
     <string name="update_github">GitHubのリリースを開く</string>
     <string name="update_cannot_open">この端末で画面を開けませんでした。</string>
     <string name="update_mobile_title">モバイル通信でダウンロードしますか？</string>

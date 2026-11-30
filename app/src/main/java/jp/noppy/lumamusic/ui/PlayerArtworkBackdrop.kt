@@ -35,25 +35,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.lerp
 import androidx.palette.graphics.Palette
 import coil3.BitmapImage
 import coil3.ImageLoader
@@ -84,8 +89,8 @@ internal class ArtworkAmbient(
     val palette: ArtworkAmbientPalette,
     val diffusion: Bitmap?,
     val sourceSize: Size = Size.Zero,
-    val headerSamples: List<Color> = emptyList(),
     val controlLuminance: ArtworkLuminanceMap? = null,
+    val diffusionLuminance: ArtworkLuminanceMap? = null,
 ) {
     companion object {
         val Default = ArtworkAmbient(ArtworkAmbientPalette.Default, null)
@@ -152,7 +157,6 @@ private suspend fun loadArtworkAmbient(context: Context, loader: ImageLoader, ar
     }
     val palette = ArtworkAmbientPalette.fromPixels(pixels, width, height, dominant)
     val accent = palette.accent
-    val headerSamples = artworkHeaderSamples(pixels, width, height)
     // The texture preserves the coordinates of the source, so the color below
     // a feathered edge continues from the art at that exact point.
     val columns = 32
@@ -174,30 +178,26 @@ private suspend fun loadArtworkAmbient(context: Context, loader: ImageLoader, ar
     }
     val diffusion = Bitmap.createBitmap(softPixels, columns, rows, Bitmap.Config.ARGB_8888)
     val sourceSize = Size(width.toFloat(), height.toFloat())
-    return ArtworkAmbient(palette, diffusion, sourceSize, headerSamples, ArtworkLuminanceMap(pixels, width, height))
+    return ArtworkAmbient(palette, diffusion, sourceSize, ArtworkLuminanceMap(pixels, width, height),
+        ArtworkLuminanceMap(softPixels, columns, rows))
         .also { artworkAmbientCache.put(artwork, it) }
 }
 
-// Local highlights can sit directly behind the white clock or menu. Ignore
-// isolated bright pixels, but keep the near-white values in each header tile.
-private fun artworkHeaderSamples(pixels: IntArray, width: Int, height: Int): List<Color> =
-    (0 until 12).mapNotNull { tile ->
-        val column = tile % 6
-        val row = tile / 6
-        val colors = buildList {
-            for (y in height * row / 8 until (height * (row + 1) / 8).coerceAtLeast(1)) {
-                for (x in width * column / 6 until width * (column + 1) / 6) {
-                    val argb = pixels[y * width + x]
-                    if (argb ushr 24 >= 192) add(Color(argb).copy(alpha = 1f))
-                }
-            }
-        }.sortedBy(Color::luminance)
-        colors.getOrNull(colors.size * 9 / 10)
-    }
-
-private fun playerArtworkBounds(width: Float, height: Float, controlsTop: Float, overlap: Float, wide: Boolean): Rect =
+internal fun playerArtworkBounds(width: Float, height: Float, controlsTop: Float, overlap: Float, wide: Boolean): Rect =
     if (wide) Rect(0f, 0f, width * .50f, height)
     else Rect(0f, 0f, width, (controlsTop + overlap).coerceIn(1f, height.coerceAtLeast(1f)))
+
+internal fun PlayerArtworkScene.sampleChrome(bounds: Rect, focus: Rect, wide: Boolean, alternatePanel: Boolean): ArtworkLuminance? {
+    val source = ambient.sourceSize
+    if (source.width <= 0f || source.height <= 0f || focus.width <= 0f || focus.height <= 0f) return null
+    if (hero != null && !alternatePanel && focus.contains(bounds.center)) {
+        val input = ambient.controlLuminance ?: return null
+        if (!wide) return input.sampleTopCrop(bounds.translate(-focus.topLeft), focus.size)
+        return input.sample(bounds, playerArtworkProjection(source, focus, centerVertically = true))
+    }
+    val projection = playerArtworkProjection(source, focus, centerVertically = wide)
+    return ambient.diffusionLuminance?.sample(bounds, projection, mirrored = true)
+}
 
 private fun artworkFieldPaint(ambient: ArtworkAmbient, hero: Painter?, focus: Rect, wide: Boolean): Paint? {
     val bitmap = ambient.diffusion ?: return null
@@ -210,14 +210,10 @@ private fun artworkFieldPaint(ambient: ArtworkAmbient, hero: Painter?, focus: Re
     } else {
         ambient.sourceSize
     }
-    val scale = ContentScale.Crop.computeScaleFactor(source, focus.size)
-    val width = source.width * scale.scaleX
-    val height = source.height * scale.scaleY
-    val left = focus.left + (focus.width - width) / 2f
-    val top = focus.top + if (wide) (focus.height - height) / 2f else 0f
+    val bounds = playerArtworkProjection(source, focus, centerVertically = wide)
     val projection = Matrix().apply {
-        setScale(width / bitmap.width, height / bitmap.height)
-        postTranslate(left, top)
+        setScale(bounds.width / bitmap.width, bounds.height / bitmap.height)
+        postTranslate(bounds.left, bounds.top)
     }
     return Paint(Paint.FILTER_BITMAP_FLAG).apply {
         // Expand the image beyond its canvas by reflecting its low-frequency
@@ -235,11 +231,12 @@ internal fun PlayerArtworkBackdrop(
     title: String,
     miniSurface: Color,
     wide: Boolean,
+    settled: Boolean,
     alternatePanel: Boolean,
     onPresented: (PlayerArtworkScene) -> Unit,
     detailsHeight: () -> Int,
 ) {
-    PlayerArtworkTransition(ready, onPresented) { scene, modifier ->
+    PlayerArtworkTransition(ready, onPresented, animate = settled) { scene, modifier ->
         PlayerArtworkSceneLayer(
             sheet, scene, title.takeIf { scene === ready }, miniSurface, wide, alternatePanel, detailsHeight,
             modifier,
@@ -251,33 +248,37 @@ internal fun PlayerArtworkBackdrop(
 internal fun PlayerArtworkTransition(
     ready: PlayerArtworkScene?,
     onPresented: ((PlayerArtworkScene) -> Unit)? = null,
+    animate: Boolean = true,
     layer: @Composable (PlayerArtworkScene, Modifier) -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
+    if (!animate || reducedMotion) {
+        val scene = ready ?: PlayerArtworkScene.Default
+        if (onPresented != null) SideEffect { onPresented(scene) }
+        layer(scene, Modifier)
+        return
+    }
     val target by rememberUpdatedState(ready)
     var shown by remember { mutableStateOf(ready ?: PlayerArtworkScene.Default) }
     var incoming by remember { mutableStateOf<PlayerArtworkScene?>(null) }
     val fade = remember { Animatable(1f) }
     if (onPresented != null) {
         val presenter by rememberUpdatedState(onPresented)
-        if (reducedMotion) SideEffect { presenter(ready ?: shown) }
-        else LaunchedEffect(Unit) {
+        LaunchedEffect(Unit) {
             snapshotFlow { incoming?.takeIf { fade.value >= .5f } ?: shown }
                 .collect { presenter(it) }
         }
     }
 
-    LaunchedEffect(reducedMotion) {
+    LaunchedEffect(Unit) {
         try {
             // Keep one outgoing and one incoming scene. During rapid skips only the
             // latest completed load is eligible for the next transition.
             snapshotFlow { target }.conflate().collect { next ->
                 if (next == null || next === shown || next !== target) return@collect
-                if (!reducedMotion) {
-                    fade.snapTo(0f)
-                    incoming = next
-                    fade.animateTo(1f, tween(AurioMotion.ArtworkMillis))
-                }
+                fade.snapTo(0f)
+                incoming = next
+                fade.animateTo(1f, tween(AurioMotion.ArtworkMillis))
                 shown = next
                 incoming = null
             }
@@ -287,8 +288,8 @@ internal fun PlayerArtworkTransition(
         }
     }
 
-    layer(if (reducedMotion) ready ?: shown else shown, Modifier)
-    if (!reducedMotion) incoming?.let { next -> layer(next, Modifier.graphicsLayer { alpha = fade.value }) }
+    layer(shown, Modifier)
+    incoming?.let { next -> layer(next, Modifier.graphicsLayer { alpha = fade.value }) }
 }
 
 @Composable
@@ -314,13 +315,13 @@ private fun PlayerArtworkSceneLayer(
     modifier: Modifier,
 ) {
     val safeDrawing = WindowInsets.safeDrawing
+    val layoutDirection = LocalLayoutDirection.current
     val palette = scene.ambient.palette
     val accent = remember(palette) { palette.accent }
     val upperEdge = lerp(palette.topLeft, palette.topRight, .5f)
     val lowerEdge = lerp(palette.bottomLeft, palette.bottomRight, .5f)
     val top = playerAmbientTone(upperEdge, accent)
     val bottom = playerAmbientTone(lowerEdge, accent)
-    val statusShade = remember(scene.ambient, top) { playerHeaderShade(scene.ambient.headerSamples, top) }
     val heroAlpha = if (alternatePanel) .06f else 1f
     val overlap = 96.dp
     val cropAlignment = remember(sheet, wide) {
@@ -333,16 +334,19 @@ private fun PlayerArtworkSceneLayer(
         val details = detailsHeight().takeIf { it > 0 }?.toFloat() ?: height * .42f
         return (height - bottomInset - details).coerceAtLeast(0f)
     }
-    Box(modifier.fillMaxSize().background(miniSurface)) {
-        Box(Modifier.fillMaxSize().playerAmbientField(scene, wide, alternatePanel, { sheet.progress }) { density, height ->
-            controlsTop(height, safeDrawing.getBottom(density))
-        })
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clipPlayerSurface(sheet).background(miniSurface)
+            .playerAmbientField(scene, wide, alternatePanel, { sheet.progress }) { density, height ->
+                controlsTop(height, safeDrawing.getBottom(density))
+            })
         Box(
             Modifier.morphBounds { width, height ->
                 val start = sheet.miniArtworkInHost() ?: run {
                     val mini = sheet.miniInHost() ?: Rect(0f, height * .85f, width, height)
-                    val edge = 42.dp.toPx()
-                    Rect(Offset(mini.left + 10.dp.toPx(), mini.center.y - edge / 2), Size(edge, edge))
+                    val edge = sheet.miniPresentation.artworkSize.toPx()
+                    val inset = sheet.miniPresentation.contentPadding.toPx()
+                    val x = if (layoutDirection == LayoutDirection.Ltr) mini.left + inset else mini.right - inset - edge
+                    Rect(Offset(x, mini.center.y - edge / 2), Size(edge, edge))
                 }
                 val end = playerArtworkBounds(width, height,
                     controlsTop(height, safeDrawing.getBottom(this)), overlap.toPx(), wide)
@@ -370,12 +374,6 @@ private fun PlayerArtworkSceneLayer(
                     titleLine to Color.Black.copy(alpha = .32f),
                     1f to Color.Black.copy(alpha = .32f),
                 )
-                val statusBottom = safeDrawing.getTop(this) + 12.dp.toPx()
-                val headerShade = Brush.verticalGradient(
-                    colors = listOf(statusShade, statusShade.copy(alpha = 0f)),
-                    startY = statusBottom,
-                    endY = statusBottom + 18.dp.toPx(),
-                )
                 val miniFill = Brush.linearGradient(listOf(top, bottom))
                 onDrawWithContent {
                     val progress = sheet.progress
@@ -384,10 +382,7 @@ private fun PlayerArtworkSceneLayer(
                     drawContent()
                     val feather = ((progress - .08f) / .92f).coerceIn(0f, 1f)
                     if (feather > 0f) {
-                        if (scene.hero != null) {
-                            if (statusShade.alpha > 0f) drawRect(headerShade, alpha = feather * heroAlpha)
-                            if (!wide) drawRect(titleShade, alpha = feather * heroAlpha)
-                        }
+                        if (scene.hero != null && !wide) drawRect(titleShade, alpha = feather * heroAlpha)
                         drawRect(mask, alpha = feather, blendMode = BlendMode.DstOut)
                     }
                 }
@@ -408,6 +403,22 @@ private fun PlayerArtworkSceneLayer(
                     tint = Color.White.copy(alpha = if (alternatePanel) .12f else .45f),
                 )
             }
+        }
+    }
+}
+
+private fun Modifier.clipPlayerSurface(sheet: PlayerSheetState) = drawWithCache {
+    val outline = Path()
+    onDrawWithContent {
+        val progress = sheet.progress
+        if (progress == 1f) drawContent()
+        else {
+            val shape = sheet.visibleBounds(size)
+            val startHeight = sheet.miniInHost()?.height ?: 56.dp.toPx()
+            val radius = (startHeight * .5f * (1f - progress)).coerceAtMost(shape.minDimension * .5f)
+            outline.reset()
+            outline.addRoundRect(RoundRect(shape, CornerRadius(radius)))
+            clipPath(outline) { this@onDrawWithContent.drawContent() }
         }
     }
 }

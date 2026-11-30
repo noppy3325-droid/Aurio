@@ -11,19 +11,28 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,14 +43,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,9 +128,13 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        CraftedPageHeader(stringResource(R.string.update_title), close, stringResource(R.string.library_back_to_list))
-        Column(Modifier.padding(horizontal = LumaSpacing.Page), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = LumaSpacing.Page, end = LumaSpacing.Page, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        UpdatePageHeader(close)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             UpdateCard {
                 Text(stringResource(R.string.update_current, updates.currentVersion), style = MaterialTheme.typography.titleMedium)
                 val unknown = stringResource(R.string.update_not_checked)
@@ -258,7 +274,11 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
                     }) { Text(stringResource(R.string.update_notification_settings)) }
                 }
                 CraftedDivider()
-                CraftedSwitchRow(stringResource(R.string.update_wifi_only), state.wifiOnly, onChange = updates::setWifiOnly)
+                CraftedSwitchRow(
+                    stringResource(R.string.update_wifi_only), state.wifiOnly,
+                    titleWithBreaks = stringResource(R.string.update_wifi_only_wrap),
+                    onChange = updates::setWifiOnly,
+                )
             }
             TextButton({ launchExternal(Intent(Intent.ACTION_VIEW, Uri.parse(AurioReleasesUrl))) }) {
                 Text(stringResource(R.string.update_github))
@@ -284,6 +304,39 @@ internal fun UpdateScreen(updates: UpdateManager, savePlayback: suspend () -> Un
         },
         dismissLabel = stringResource(R.string.update_cancel),
     ) { Text(stringResource(R.string.update_install_explanation)) }
+}
+
+@Composable
+private fun UpdatePageHeader(close: () -> Unit) {
+    TextButton(
+        onClick = close,
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
+        contentPadding = PaddingValues(end = 12.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.update_back))
+    }
+
+    val title = stringResource(R.string.update_title)
+    val wrappedTitle = stringResource(R.string.crafted_settings_update_wrap)
+    val style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 38.sp)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val availableWidth = constraints.maxWidth
+        val visibleTitle = if (measurer.measure(title, style, softWrap = false).size.width <= availableWidth) {
+            title
+        } else {
+            wrappedTitle
+        }
+        Box(Modifier.clearAndSetSemantics {
+            heading()
+            text = AnnotatedString(title)
+        }) {
+            Text(visibleTitle, style = style)
+        }
+    }
 }
 
 @Composable

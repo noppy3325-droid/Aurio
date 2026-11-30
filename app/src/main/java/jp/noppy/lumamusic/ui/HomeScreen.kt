@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -27,7 +28,19 @@ import jp.noppy.lumamusic.data.*
 import kotlinx.coroutines.flow.first
 
 @Composable
-internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<UserTrack>, playlists: List<MusicPlaylist>, addFolder: () -> Unit, openPlayer: () -> Unit, bottomContentPadding: Dp, active: Boolean, updateVersion: String?, openUpdate: () -> Unit) {
+internal fun HomeScreen(
+    vm: LumaViewModel,
+    tracks: List<Track>,
+    users: List<UserTrack>,
+    playlists: List<MusicPlaylist>,
+    addFolder: () -> Unit,
+    openPlayer: () -> Unit,
+    bottomContentPadding: Dp,
+    active: Boolean,
+    updateVersion: String?,
+    openUpdate: () -> Unit,
+    openSettings: () -> Unit,
+) {
     val history by vm.history.collectAsStateWithLifecycle()
     val playback by vm.playbackSummary.collectAsStateWithLifecycle()
     val recommendations by vm.homeFeed.collectAsStateWithLifecycle()
@@ -90,14 +103,7 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
         contentPadding = PaddingValues(bottom = bottomContentPadding + 20.dp),
     ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.common_home), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-                TextButton({ showRecords = true }) {
-                    Icon(Icons.Rounded.BarChart, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.common_listening_records))
-                }
-            }
+            HomeHeader(openRecords = { showRecords = true }, openSettings = openSettings)
         }
         if (updateVersion != null) item(key = "software_update") {
             TextButton(openUpdate, Modifier.padding(horizontal = LumaSpacing.Page)) {
@@ -142,6 +148,29 @@ internal fun HomeScreen(vm: LumaViewModel, tracks: List<Track>, users: List<User
             }
             items(recent, key = { it.first.id }) { (_, track) ->
                 Box(Modifier.padding(horizontal = 24.dp)) { TrackRow(track, track.uri in favorites, { vm.browseTrack(listOf(track), 0, openPlayer) }, { vm.favorite(track.uri) }, vm, playlists, playback.mediaId == track.uri, playback.playing) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeader(openRecords: () -> Unit, openSettings: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 14.dp)) {
+        val recordsLabel = stringResource(R.string.common_listening_records)
+        val showRecordsText = maxWidth >= 270.dp * LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.common_home), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            if (showRecordsText) {
+                TextButton(openRecords) {
+                    Icon(Icons.Rounded.BarChart, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(recordsLabel, maxLines = 1)
+                }
+            } else {
+                IconButton(openRecords) { Icon(Icons.Rounded.BarChart, recordsLabel, tint = MaterialTheme.colorScheme.primary) }
+            }
+            IconButton(openSettings) {
+                Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

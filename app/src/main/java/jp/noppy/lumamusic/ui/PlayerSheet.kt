@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,14 +33,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -67,6 +63,7 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
     var miniBounds by mutableStateOf<Rect?>(null)
     var miniArtworkBounds by mutableStateOf<Rect?>(null)
     var miniPresentation by mutableStateOf(MiniPlayerPresentation())
+    var lightStatusBarIcons by mutableStateOf(true)
     private var hostOrigin by mutableStateOf(Offset.Zero)
     private var hostHeight by mutableFloatStateOf(1f)
     private var targetExpanded by mutableStateOf(initiallyExpanded)
@@ -87,12 +84,12 @@ internal class PlayerSheetState(private val scope: CoroutineScope, initiallyExpa
 
     fun miniInHost(): Rect? = miniBounds?.translate(-hostOrigin)
     fun miniArtworkInHost(): Rect? = miniArtworkBounds
-        ?.takeIf { miniPresentation.artworkFraction > 0f && it.width > 0f && it.height > 0f }
+        ?.takeIf { it.width > 0f && it.height > 0f }
         ?.translate(-hostOrigin)
 
     fun visibleBounds(size: Size): Rect {
         val mini = miniInHost() ?: Rect(0f, size.height * .85f, size.width, size.height)
-        return interpolateBounds(mini, Rect(Offset.Zero, size), progress)
+        return interpolateBounds(mini, Rect(Offset.Zero, size), progress, playerSurfaceSpread(progress))
     }
 
     fun open() = settle(expand = true, velocity = springVelocity)
@@ -239,29 +236,21 @@ internal fun PlayerSheet(
     SideEffect { sheet.reducedMotion = reducedMotion }
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
-    val artwork = track?.artwork ?: playback.artwork
+    val artwork = track?.artwork ?: playback.artwork ?: track?.artworkThumbnail
     val miniSurface = MaterialTheme.colorScheme.surface
     val miniText = MaterialTheme.colorScheme.onSurface
     val artworkScene = rememberPlayerArtwork(artwork)
     var panel by rememberSaveable { mutableStateOf("player") }
+    val mounted by remember(sheet) { derivedStateOf { sheet.active } }
+    val expanded by remember(sheet) { derivedStateOf { sheet.expanded } }
     BoxWithConstraints(modifier.onGloballyPositioned { sheet.layout(it.positionInRoot(), it.size.height) }) {
-        if (!sheet.active) return@BoxWithConstraints
+        if (!mounted) return@BoxWithConstraints
         val wide = maxWidth > maxHeight
-        val panelModifier = Modifier.fillMaxSize().drawWithCache {
-            val outline = Path()
-            onDrawWithContent {
-                val progress = sheet.progress
-                if (progress == 1f) drawContent()
-                else {
-                    outline.reset()
-                    outline.addRoundRect(RoundRect(sheet.visibleBounds(size), CornerRadius(24.dp.toPx() * (1f - progress))))
-                    clipPath(outline) { this@onDrawWithContent.drawContent() }
-                }
-            }
-        }.playerSheetDrag(sheet, opening = null)
-            .then(if (sheet.expanded) Modifier else Modifier.clearAndSetSemantics {})
+        val panelModifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (sheet.progress > 0f) 1f else 0f }
+            .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {})
         Box(panelModifier) {
-            PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene, miniSurface, wide, panel, onSleepTimer) { panel = it }
+            PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene,
+                miniSurface, wide, expanded, panel, onSleepTimer) { panel = it }
             // The miniature text follows its starting plate before the expanded
             // information and transport become visible. Artwork stays in one layer.
             val presentation = sheet.miniPresentation
@@ -271,12 +260,12 @@ internal fun PlayerSheet(
                     val mini = sheet.miniInHost() ?: Rect(0f, height * .85f, width, height)
                     val top = lerp(mini.top, 0f, sheet.progress)
                     Rect(mini.left, top, mini.right, top + mini.height)
-                }.graphicsLayer { alpha = (1f - sheet.progress / PlayerControlHandoff).coerceIn(0f, 1f) }
+                }.graphicsLayer { alpha = 1f - playerReveal(sheet.progress, 0f, .28f) }
                     .clearAndSetSemantics {},
                 tracks = {
                     MiniTrackContents(Modifier.matchParentSize(), presentation, artwork = {}) {
                         CompositionLocalProvider(LocalContentColor provides miniText) {
-                            MiniTrackText(title, artist, presentation.compact, animate = false, idle = false)
+                            MiniTrackText(title, artist, presentation, animate = false, idle = false)
                         }
                     }
                 },
@@ -288,30 +277,32 @@ internal fun PlayerSheet(
                     Icon(Icons.Rounded.SkipNext, null, Modifier.size(25.dp), tint = miniText.copy(alpha = enabledAlpha * space))
                 },
             )
+            // The moving surface can be grabbed again. Its hidden controls must not take touches.
+            if (!expanded) Box(Modifier.matchParentSize().playerSheetDrag(sheet, opening = null))
         }
     }
 }
 
-internal fun interpolateBounds(start: Rect, end: Rect, progress: Float): Rect = Rect(
-    lerp(start.left, end.left, progress),
+private fun interpolateBounds(start: Rect, end: Rect, progress: Float, horizontalProgress: Float): Rect = Rect(
+    lerp(start.left, end.left, horizontalProgress),
     lerp(start.top, end.top, progress),
-    lerp(start.right, end.right, progress),
+    lerp(start.right, end.right, horizontalProgress),
     lerp(start.bottom, end.bottom, progress)
 )
 
-/** Portrait artwork spreads across the sheet early while the vertical position follows the finger. */
-internal fun playerArtworkTransitionBounds(start: Rect, end: Rect, progress: Float, wide: Boolean): Rect {
+private fun playerSurfaceSpread(progress: Float): Float {
     val spread = (progress / .38f).coerceIn(0f, 1f)
-    val span = if (wide) progress else 1f - (1f - spread).pow(2.8f)
-    return Rect(
-        lerp(start.left, end.left, span),
-        lerp(start.top, end.top, progress),
-        lerp(start.right, end.right, span),
-        lerp(start.bottom, end.bottom, progress),
-    )
+    return 1f - (1f - spread).pow(2.8f)
 }
 
-internal const val PlayerControlHandoff = .30f
+/** The artwork keeps its own crop while the surface follows the same vertical drag. */
+internal fun playerArtworkTransitionBounds(start: Rect, end: Rect, progress: Float, wide: Boolean): Rect =
+    interpolateBounds(start, end, progress, if (wide) progress else playerSurfaceSpread(progress))
+
+internal fun playerReveal(progress: Float, start: Float, end: Float): Float {
+    val fraction = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+    return fraction * fraction * (3f - 2f * fraction)
+}
 
 /** A small dynamic layout for the artwork crop; other controls animate in their layers. */
 internal fun Modifier.morphBounds(bounds: androidx.compose.ui.unit.Density.(Float, Float) -> Rect): Modifier =

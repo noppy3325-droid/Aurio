@@ -100,9 +100,7 @@ import kotlin.math.sin
     val lift = animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
     val materialLift = remember(lift) { { lift.value } }
     Box(modifier.fillMaxWidth()) {
-        if (presentation.surfaceOpacity > 0f) {
-            DockChrome(Modifier.matchParentSize().graphicsLayer { alpha = presentation.surfaceOpacity }, materialLift)
-        }
+        DockChrome(Modifier.matchParentSize(), materialLift)
         MiniPlayerProgress(progress, LocalContentColor.current)
         MiniPlayerContents(
             presentation,
@@ -154,13 +152,21 @@ internal val LumaTabs = listOf(
 internal val DockChromeShape = RoundedCornerShape(LumaDock.NavigationRadius.dp)
 
 @Composable
-internal fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
+private fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
     Box(
         modifier.liquidSurface(
             LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight,
-            shadow = null, lensLift = lift, shape = DockChromeShape,
+            shadow = null, lensLift = lift, shape = DockChromeShape, protectForeground = true,
         ),
     )
+}
+
+@Composable
+internal fun CompactNavigationButton(modifier: Modifier, onExpand: () -> Unit) {
+    Box(modifier.clip(DockChromeShape).clickable(role = Role.Button, onClick = onExpand), contentAlignment = Alignment.Center) {
+        DockChrome(Modifier.matchParentSize())
+        Icon(Icons.Rounded.Apps, stringResource(R.string.dock_show_tabs), Modifier.size(23.dp))
+    }
 }
 
 private enum class LensPhase { Idle, PickedUp, Dragging, Settling }
@@ -250,7 +256,6 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Float = 0f,
-    surfaceOpacity: Float = 1f,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -284,10 +289,10 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
     val geometryLift = { if (!reduced && motion.held) lift.coerceAtLeast(.18f) else lift }
 
     Box(
-        modifier.widthIn(max = 416.dp).fillMaxWidth(),
+        modifier.widthIn(max = 416.dp).fillMaxWidth().clip(DockChromeShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (surfaceOpacity > 0f) DockChrome(Modifier.matchParentSize().graphicsLayer { alpha = surfaceOpacity })
+        DockChrome(Modifier.matchParentSize())
         Box(
             Modifier.padding(DockNavPadding).fillMaxWidth().onSizeChanged { measuredSize = it }
                 .dragNavigationLens(pager, motion, swipeEnabled && resumed, reduced, measuredSize,

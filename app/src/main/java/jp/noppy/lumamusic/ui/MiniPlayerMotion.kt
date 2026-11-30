@@ -224,7 +224,7 @@ internal fun MiniPlayerContents(
     val nextSpace = (1f - (presentation.compact - nextRetireStart) / (LumaDock.MiniNextHideAt - nextRetireStart))
         .coerceIn(0f, 1f)
     Layout(
-        modifier = modifier.fillMaxSize().padding(horizontal = lerp(MiniContentPadding, CompactMiniPadding, presentation.compact)),
+        modifier = modifier.fillMaxSize().padding(horizontal = presentation.contentPadding),
         content = {
             Box(Modifier.clipToBounds().then(trackModifier), content = tracks)
             Box(contentAlignment = Alignment.Center) { play() }
@@ -315,7 +315,7 @@ private fun MiniTrackRow(
         presentation,
         artwork = { Artwork(track.artwork, track.title, artworkAnchor, 10) },
     ) {
-        MiniTrackText(track.title, track.artist, presentation.compact, !reduceMotion, idle)
+        MiniTrackText(track.title, track.artist, presentation, !reduceMotion, idle)
     }
 }
 
@@ -335,38 +335,37 @@ internal fun MiniTrackContents(
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val artworkSize = (lerp(42.dp, CompactMiniArtworkSize, presentation.compact) * presentation.artworkFraction).roundToPx()
+        val artworkSize = presentation.artworkSize.roundToPx()
             .coerceAtMost(minOf(width, height))
-        val gap = (lerp(12.dp, CompactMiniArtworkGap, presentation.compact) * presentation.artworkFraction).roundToPx()
+        val gap = presentation.artworkGap.roundToPx()
         val textStart = (artworkSize + gap).coerceAtMost(width)
         val cover = measurables[0].measure(Constraints.fixed(artworkSize, artworkSize))
         val labels = measurables[1].measure(Constraints(maxWidth = width - textStart, maxHeight = height))
         layout(width, height) {
-            if (artworkSize > 0) cover.placeRelative(0, (height - artworkSize) / 2)
+            cover.placeRelative(0, (height - artworkSize) / 2)
             labels.placeRelative(textStart, (height - labels.height) / 2)
         }
     }
 }
 
 @Composable
-internal fun MiniTrackText(title: String, artist: String, compact: Float, animate: Boolean, idle: Boolean) {
+internal fun MiniTrackText(
+    title: String, artist: String, presentation: MiniPlayerPresentation, animate: Boolean, idle: Boolean,
+) {
+    val compact = presentation.compact
+    val canMarquee = animate && idle && (compact == 0f || compact == 1f)
     val typography = MaterialTheme.typography
     val titleStyle = typography.titleSmall
-        .copy(fontSize = lerp(typography.titleSmall.fontSize, 16.sp, compact))
+        .copy(fontSize = lerp(typography.titleSmall.fontSize, 14.sp, compact))
     val artistStyle = typography.bodySmall.copy(
-        fontSize = lerp(typography.bodySmall.fontSize, 14.sp, compact),
-        lineHeight = lerp(typography.bodySmall.lineHeight, 17.sp, compact),
+        fontSize = lerp(typography.bodySmall.fontSize, 12.sp, compact),
+        lineHeight = lerp(typography.bodySmall.lineHeight, 16.sp, compact),
         color = LocalContentColor.current.copy(alpha = .84f),
     )
     Column(Modifier.fillMaxWidth().clipToBounds()) {
-        when {
-            animate && compact == 0f -> DockMarqueeText(title, style = titleStyle)
-            animate && compact == 1f -> CompactDockTitle(title, style = titleStyle, idle = idle)
-            else -> TrackText(title, style = titleStyle)
-        }
-        if (artist.isNotBlank()) {
-            if (animate && compact == 0f) DockMarqueeText(artist, style = artistStyle)
-            else TrackText(artist, style = artistStyle)
+        DockMarqueeText(title, style = titleStyle, animate = canMarquee)
+        if (presentation.showArtist && artist.isNotBlank()) {
+            DockMarqueeText(artist, style = artistStyle, animate = canMarquee)
         }
     }
 }

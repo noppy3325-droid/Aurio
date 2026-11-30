@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
@@ -22,32 +21,30 @@ import kotlin.math.abs
 
 internal val DockTouchSize = 48.dp
 internal val DockNavPadding = 4.dp
-internal val MiniContentPadding = 10.dp
-internal val CompactMiniPadding = 6.dp
-internal val CompactMiniArtworkSize = 30.dp
-internal val CompactMiniArtworkGap = 6.dp
-private val CompactMiniMinTextWidth = 64.dp
+private val CompactNavigationSize = 56.dp
+private val CompactPanelGap = 6.dp
 
 internal data class MiniPlayerPresentation(
     val compact: Float = 0f,
-    val artworkFraction: Float = 1f,
-    val surfaceOpacity: Float = 1f,
-)
-
-internal fun Density.compactDockNavWidth(tabCount: Int): Dp =
-    (tabCount * DockTouchSize.roundToPx() + 2 * DockNavPadding.roundToPx()).toDp()
-
-internal fun Density.compactDockFits(width: Dp, tabCount: Int): Boolean {
-    val miniWidth = compactMiniTextAndControlsWidth()
-    return fontScale <= 1.3f &&
-        width.roundToPx() >= compactDockNavWidth(tabCount).roundToPx() + miniWidth
+    val showArtist: Boolean = true,
+) {
+    val contentPadding get() = lerp(10.dp, 4.dp, compact)
+    val artworkSize get() = lerp(42.dp, 32.dp, compact)
+    val artworkGap get() = lerp(12.dp, 6.dp, compact)
 }
 
-internal fun Density.compactMiniFitsArtwork(width: Dp): Boolean = width.roundToPx() >=
-    compactMiniTextAndControlsWidth() + CompactMiniArtworkSize.roundToPx() + CompactMiniArtworkGap.roundToPx()
+internal data class CompactDockLayout(
+    val navigationWidth: Dp, val gap: Dp, val titleWidth: Dp, val showArtist: Boolean,
+)
 
-private fun Density.compactMiniTextAndControlsWidth() =
-    2 * CompactMiniPadding.roundToPx() + DockTouchSize.roundToPx() + (CompactMiniMinTextWidth * fontScale).roundToPx()
+internal fun Density.compactDockLayout(width: Dp): CompactDockLayout {
+    val player = MiniPlayerPresentation(compact = 1f)
+    val fixedPlayerWidth = 2 * player.contentPadding.roundToPx() + player.artworkSize.roundToPx() +
+        player.artworkGap.roundToPx() + DockTouchSize.roundToPx()
+    val title = (width.roundToPx() - CompactNavigationSize.roundToPx() - CompactPanelGap.roundToPx() - fixedPlayerWidth)
+        .coerceAtLeast(0).toDp()
+    return CompactDockLayout(CompactNavigationSize, CompactPanelGap, title, title >= 66.dp * fontScale)
+}
 
 /** Observes vertical travel already handled by the page without consuming any input. */
 internal class DockScroll(private val collapseDistance: Float, private val expandDistance: Float) : NestedScrollConnection {
@@ -83,6 +80,7 @@ internal fun PlaybackDock(
     selectTab: (Int) -> Unit,
     modifier: Modifier,
     miniPlayer: (@Composable (Modifier, MiniPlayerPresentation) -> Unit)?,
+    onExpandNavigation: () -> Unit,
     onLensOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -97,17 +95,13 @@ internal fun PlaybackDock(
 
     BoxWithConstraints(modifier.widthIn(max = 540.dp).fillMaxWidth().height(reservedHeight)) {
         val availableWidth = maxWidth
-        val tabRowWidth = density.compactDockNavWidth(LumaTabs.size)
-        val split = density.compactMiniFitsArtwork(availableWidth - tabRowWidth - LumaSpacing.Small)
-        val capsuleGap = if (split) LumaSpacing.Small else 0.dp
-        val showArtwork = density.compactMiniFitsArtwork(availableWidth - tabRowWidth - capsuleGap)
-        val hasRoom = density.compactDockFits(availableWidth, LumaTabs.size)
+        val compactLayout = remember(availableWidth, density) { density.compactDockLayout(availableWidth) }
         val progress by animateFloatAsState(
-            if (compact && hasRoom && miniPlayer != null) 1f else 0f,
+            if (compact && miniPlayer != null) 1f else 0f,
             if (reduced) snap() else spring(dampingRatio = .92f, stiffness = Spring.StiffnessMedium),
             label = "dock collapse",
         )
-        val amount = if (hasRoom) progress.coerceIn(0f, 1f) else 0f
+        val amount = progress.coerceIn(0f, 1f)
         val expandedNavWidth = minOf(416.dp, availableWidth)
         fun phase(start: Float, end: Float): Float {
             val t = ((amount - start) / (end - start)).coerceIn(0f, 1f)
@@ -116,27 +110,30 @@ internal fun PlaybackDock(
         // Close the vertical gap only after the two capsules have disjoint X bounds.
         val resize = phase(0f, .60f)
         val descend = phase(.60f, 1f)
-        val navWidth = lerp(expandedNavWidth, tabRowWidth, resize)
+        val navWidth = lerp(expandedNavWidth, compactLayout.navigationWidth, resize)
         val navX = lerp((availableWidth - expandedNavWidth) / 2, 0.dp, resize)
         val rowHeight = lerp(navHeight, compactHeight, amount)
-        val miniX = (tabRowWidth + capsuleGap) * resize
-        val merged = if (split) 0f else phase(.82f, 1f)
-        if (merged > 0f) {
-            DockChrome(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(rowHeight).graphicsLayer { alpha = merged })
-        }
+        val miniX = (compactLayout.navigationWidth + compactLayout.gap) * resize
         miniPlayer?.invoke(
             Modifier.align(Alignment.BottomStart)
                 .offset(x = miniX, y = -(navHeight + gap) * (1f - descend))
                 .width((availableWidth - miniX).coerceAtLeast(1.dp))
                 .height(lerp(miniHeight, compactHeight, amount)),
-            MiniPlayerPresentation(resize, if (showArtwork) 1f else 1f - resize, surfaceOpacity = 1f - merged),
+            MiniPlayerPresentation(compact = resize, showArtist = compactLayout.showArtist || resize < .92f),
         )
-        LumaGlassTabBar(
-            pager, swipeEnabled, selectTab,
-            Modifier.align(Alignment.BottomStart).offset(x = navX).width(navWidth).height(rowHeight),
-            compact = resize,
-            surfaceOpacity = 1f - merged,
-            onLensOwnershipChanged = onLensOwnershipChanged,
-        )
+        val navigation = Modifier.align(Alignment.BottomStart).offset(x = navX).width(navWidth)
+        if (resize < .5f) {
+            LumaGlassTabBar(
+                pager, swipeEnabled && !compact, selectTab,
+                navigation.height(rowHeight), compact = resize * 2f,
+                onLensOwnershipChanged = onLensOwnershipChanged,
+            )
+        } else {
+            val buttonHeight = lerp(rowHeight, CompactNavigationSize, resize)
+            CompactNavigationButton(
+                navigation.offset(y = -(rowHeight - buttonHeight) / 2).height(buttonHeight),
+                onExpandNavigation,
+            )
+        }
     }
 }

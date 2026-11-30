@@ -2,6 +2,7 @@ package jp.noppy.lumamusic.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,6 +11,25 @@ import org.junit.Test
 import kotlin.coroutines.EmptyCoroutineContext
 
 class PlayerSheetStateTest {
+    @Test fun compactSurfaceSpreadsAcrossTheScreenWithoutLosingTheMeasuredDragOrigin() {
+        val sheet = sheet(initiallyExpanded = false)
+        sheet.layout(Offset(100f, 60f), 1000)
+        sheet.miniBounds = Rect(340f, 860f, 484f, 916f)
+        val viewport = Size(400f, 1000f)
+        assertEquals(Rect(240f, 800f, 384f, 856f), sheet.visibleBounds(viewport))
+
+        assertTrue(sheet.beginDrag())
+        sheet.dragBy(-200f)
+        val quarter = sheet.visibleBounds(viewport)
+        assertEquals(.25f, sheet.progress, 0f)
+        assertEquals(600f, quarter.top, 0f)
+        assertTrue("The visible sheet should extend beyond the right-hand compact card", quarter.left < 40f)
+        assertTrue(quarter.right > 380f)
+
+        sheet.dragBy(200f)
+        assertEquals(Rect(240f, 800f, 384f, 856f), sheet.visibleBounds(viewport))
+    }
+
     @Test fun portraitArtworkReachesBothSidesOfTheExpandingSheetBeforeSettling() {
         val thumbnail = Rect(24f, 806f, 66f, 848f)
         val artwork = Rect(0f, 0f, 400f, 710f)

@@ -6,7 +6,7 @@
 
 Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v1.9.2 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.2/Aurio-1.9.2.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+[v1.9.3 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.3/Aurio-1.9.3.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 
@@ -16,7 +16,7 @@ Android 10以上 · オフライン再生 · オープンソース
 
 | ライブラリ | 再生画面 | サウンド |
 |:---:|:---:|:---:|
-| <img src="docs/qa/crafted-v1.9.2/after/dock-tracks.png" width="250" alt="360dp幅でナビゲーションとミニプレイヤーを縮小表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.2/after/player-mixed.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
+| <img src="docs/qa/crafted-v1.9.3/after/compact-tracks-320dp.png" width="250" alt="丸いタブボタンとミニプレイヤーを横一列に表示したライブラリ"> | <img src="docs/qa/crafted-v1.9.3/after/player-saturated.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
 
 <img src="docs/qa/crafted-v1.9.2/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
 
@@ -27,6 +27,7 @@ Android 10以上 · オフライン再生 · オープンソース
 - **音楽を整理する** — フォルダーを追加して、曲・アルバム・アーティストを閲覧できます。検索、お気に入り、プレイリストにも対応しています。
 - **聴いた曲を振り返る** — ホームでは再生記録などに基づくおすすめを表示します。「再生記録」では合計時間と曲別ランキングを見られます。ランキングは再生回数順と再生時間順に切り替えられます。
 - **ジャケットと一緒に楽しむ** — 再生画面にはジャケットの色が広がります。ミニプレイヤーの左右スワイプで曲を送り、上にスワイプすると再生画面を開けます。
+- **コンパクトに操作する** — 曲一覧をスクロールすると、タブが丸ボタンになり、楽曲バーが広がります。丸ボタンを押すとタブを表示します。ホーム右上から設定も開けます。
 - **シャッフルを楽しむ** — ライブラリの「楽曲」で、並べ替えの隣にあるシャッフルアイコンを押すと長押しの案内が出ます。そのまま3秒押し続けると、ランダムに選んだ曲から再生します。キュー内の曲を一巡に一度ずつ再生し、停止から6時間以上経過して再開すると曲順を作り直します。
 - **音を調整する** — 10バンドEQと4種類のフィルターで低音や高音を調整し、好みの設定を保存できます。音量均一化、ステレオ幅、Directとの聴き比べにも対応しています。
 - **出力先を選ぶ** — 本体スピーカーや接続中のBluetooth、USBオーディオ機器を選べます。再生中の画面で実際の出力先も確認できます。
@@ -94,7 +95,7 @@ Android SDKの場所を `local.properties` に設定し、プロジェクトの�
 
 Windowsでは `./gradlew` の代わりに `gradlew.bat` を使います。デバッグAPKは `app/build/outputs/apk/debug/` に出力されます。`assembleRelease` は署名前のAPKを生成します。
 
-再生画面とコンパクト表示の比較、選択レンズの録画、横置きスタンバイの操作確認をまとめています。 [v1.9.2の検証記録](docs/qa/crafted-v1.9.2/README.md)
+再生画面とコンパクト表示の比較、選択レンズの録画、画面操作の確認をまとめています。 [v1.9.3の検証記録](docs/qa/crafted-v1.9.3/README.md)
 
 描画とタブ操作の検証は[1.1.0の検証記録](docs/VERIFICATION-v1.1.0.md)、描画とシャッフルの検証は[1.0.0の検証記録](docs/VERIFICATION-v1.0.0.md)をご覧ください。
 

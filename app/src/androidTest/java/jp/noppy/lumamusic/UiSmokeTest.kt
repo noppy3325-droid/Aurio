@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.OrientationEventListener
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -189,6 +190,29 @@ class UiSmokeTest {
     private fun tabSelected(label: String): Boolean = nodes().any { node ->
         if (node.text?.toString() != label && node.contentDescription?.toString() != label) return@any false
         generateSequence(node) { it.parent }.take(4).any { it.isSelected }
+    }
+
+    @Test fun homeSettingsReturnsToHome() {
+        val activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        val homeTitle = context.getString(R.string.common_home)
+        val settingsTitle = context.getString(R.string.settings_title)
+        fun homeHeaderVisible() = nodes().any { node ->
+            node.isVisibleToUser && node.text?.toString() == homeTitle && !node.isClickable &&
+                android.graphics.Rect().also(node::getBoundsInScreen).top < activity.window.decorView.height / 3
+        }
+        try {
+            eventually("Home header is visible") { homeHeaderVisible() }
+            screenshot("v193-home-settings-entry")
+            click(settingsTitle)
+            eventually("Home opens the shared settings screen") {
+                nodes().any { it.isHeading && it.text?.toString() == settingsTitle }
+            }
+            click(context.getString(R.string.settings_back))
+            eventually("Closing settings returns to Home") { homeHeaderVisible() }
+        } finally {
+            main { activity.finish() }
+        }
     }
 
     @Test fun softwareUpdateOpensFromSettingsAndFromItsNotificationRoute() = runBlocking {
@@ -500,7 +524,8 @@ class UiSmokeTest {
                 player.shuffleModeEnabled = false
                 player.prepare()
             }
-            activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            val screen = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            activity = screen
             click(tracks.first().title, tab = true)
             eventually("expanded Now Playing") { textPresent("プレイヤーを閉じる") }
             val menuTarget = (48f * context.resources.displayMetrics.density).toInt()
@@ -517,13 +542,29 @@ class UiSmokeTest {
                 !textPresent("横置きスタンバイ") && textPresent("プレイヤーを閉じる")
             }
             val playerCovers = tracks.map { "アルバムアート: ${it.title}" }.toSet()
+            val heroMinHeight = (160f * context.resources.displayMetrics.density).toInt()
             tracks.forEachIndexed { index, track ->
                 main { player.seekTo(index, 2500) }
                 eventually("current artwork for ${track.title}") {
-                    // A background home row may expose an album cover to the raw automation tree.
-                    val covers = nodes().mapNotNull { it.contentDescription?.toString() }.filter { it in playerCovers }
+                    // The raw automation tree can also contain artwork from the dock and Home.
+                    val covers = nodes().mapNotNull { node ->
+                        val description = node.contentDescription?.toString()
+                        val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
+                        description?.takeIf { it in playerCovers && node.isVisibleToUser && bounds.height() >= heroMinHeight }
+                    }.distinct()
                     textPresent(track.title) && if (track.artwork == null) covers.isEmpty()
                     else covers == listOf("アルバムアート: ${track.title}")
+                }
+                if (track.title == "Navy" || track.title == "Porcelain") {
+                    val expectedDarkIcons = track.title == "Porcelain"
+                    eventually("status bar ink follows the ${track.title} artwork") {
+                        var darkIcons = false
+                        main {
+                            darkIcons = WindowCompat.getInsetsController(screen.window, screen.window.decorView)
+                                .isAppearanceLightStatusBars
+                        }
+                        darkIcons == expectedDarkIcons
+                    }
                 }
                 screenshot("v027-artwork-${index + 1}-${track.title.lowercase().replace(' ', '-')}")
                 if (track.title in listOf("Porcelain", "Charcoal", "Blue to coral")) {
@@ -531,7 +572,9 @@ class UiSmokeTest {
                     try {
                         val gutterX = (image.width * .975f).toInt()
                         val header = image.getPixel(gutterX, (image.height * .035f).toInt())
-                        assertTrue("${track.title} header is too light for white icons", Color.luminance(header) <= .185f)
+                        if (track.title == "Porcelain") {
+                            assertTrue("The bright cover should reach the top without a dark band", Color.luminance(header) > .85f)
+                        }
                         val minimumColorDifference = if (track.title == "Charcoal") 10 else 16
                         for (heightFraction in listOf(.82f, .965f)) {
                             val color = image.getPixel(gutterX, (image.height * heightFraction).toInt())
@@ -707,10 +750,17 @@ class UiSmokeTest {
                 playingFixture
             }
             val density = context.resources.displayMetrics
-            if (density.widthPixels / density.density >= 359f && context.resources.configuration.fontScale <= 1.3f) {
-                fun dockBounds(label: String) = nodes().filter {
-                    it.text?.toString() == label || it.contentDescription?.toString() == label
-                }.map { android.graphics.Rect().also(it::getBoundsInScreen) }.maxByOrNull { it.centerY() }
+            fun dockBounds(label: String) = nodes().filter {
+                it.isVisibleToUser && (it.text?.toString() == label || it.contentDescription?.toString() == label)
+            }.map { android.graphics.Rect().also(it::getBoundsInScreen) }.maxByOrNull { it.centerY() }
+            fun expandButtonBounds() = nodes().firstOrNull {
+                it.isVisibleToUser && it.contentDescription?.toString() == "タブを表示"
+            }?.let { label ->
+                generateSequence(label) { it.parent }.firstOrNull { it.isClickable }
+                    ?.let { android.graphics.Rect().also(it::getBoundsInScreen) }
+            }
+            val artLabel = "アルバムアート: ${top.title}"
+            run {
                 fun playBounds() = dockBounds("一時停止") ?: dockBounds("再生")
                 fun assertDockProgressInset() {
                     eventually("playback progress sits inside the rounded chrome") {
@@ -721,12 +771,26 @@ class UiSmokeTest {
                     }
                 }
                 fun dockIsOneRow(): Boolean {
-                    val tab = dockBounds("ライブラリ") ?: return false
+                    val button = expandButtonBounds() ?: return false
                     val play = playBounds() ?: return false
-                    return kotlin.math.abs(tab.centerY() - play.centerY()) < 5 * density.density && play.left > tab.right
+                    val artwork = dockBounds(artLabel) ?: return false
+                    return kotlin.math.abs(button.centerY() - play.centerY()) < 5 * density.density &&
+                        kotlin.math.abs(button.width() - 56 * density.density) < 2f &&
+                        artwork.left > button.right && artwork.right <= play.left &&
+                        artwork.width() >= (32 * density.density).toInt() &&
+                        !tabSelected("ライブラリ") && dockBounds("プレイリスト") == null
                 }
-                swipe(activity, .73f, .69f, .73f, .41f)
-                eventually("vertical scrolling docks the mini-player beside the tabs") { dockIsOneRow() }
+                withMotionRecording("recordDock", "540x1200", "dock", seconds = 24) {
+                    swipe(activity, .73f, .69f, .73f, .41f)
+                    try {
+                        eventually("vertical scrolling leaves one navigation button next to the track") { dockIsOneRow() }
+                    } catch (failure: AssertionError) {
+                        screenshot("v193-compact-before-validation")
+                        throw AssertionError("Compact bounds: button=${expandButtonBounds()}, " +
+                            "cover=${dockBounds(artLabel)}, playback=${playBounds()}, density=${density.density}, " +
+                            "library=${tabSelected("ライブラリ")}, playlist=${dockBounds("プレイリスト")}", failure)
+                    }
+                }
                 assertDockProgressInset()
                 screenshot("v054-compact-dock")
                 val play = checkNotNull(playBounds())
@@ -738,6 +802,16 @@ class UiSmokeTest {
                     click("プレイヤーを閉じる")
                     eventually("player returns to the compact dock") { !textPresent("プレイヤーを閉じる") && dockIsOneRow() }
                 }
+                click("タブを表示")
+                eventually("the round button reveals the tabs without switching pages") {
+                    val tab = dockBounds("ライブラリ")
+                    val playButton = playBounds()
+                    tab != null && playButton != null && tab.centerY() - playButton.centerY() > 35 * density.density &&
+                        expandButtonBounds() == null && dockBounds("プレイリスト") != null && textPresent("楽曲")
+                }
+                screenshot("v193-navigation-expanded")
+                swipe(activity, .73f, .69f, .73f, .41f)
+                eventually("compacting resumes on the next upward scroll") { dockIsOneRow() }
                 swipe(activity, .73f, .42f, .73f, .70f)
                 eventually("reverse scrolling expands the dock") {
                     val tab = dockBounds("ライブラリ")

@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,6 +51,34 @@ import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.playback.PlaybackUi
 
+private const val StatusIconContrast = 3.5f
+private data class StatusIconPatch(val bounds: Rect, val luminance: ArtworkLuminance)
+
+private fun Modifier.statusIconProtection(
+    sheet: PlayerSheetState, patches: List<StatusIconPatch>, ink: PlayerControlInk,
+) = drawWithCache {
+    val veils = patches.mapNotNull { patch ->
+        val opacity = playerControlProtection(patch.luminance, StatusIconContrast, ink.light)
+        if (opacity <= .01f) return@mapNotNull null
+        val bounds = patch.bounds.inflate(4.dp.toPx())
+        val fill = ink.background.copy(alpha = opacity)
+        val transparent = fill.copy(alpha = 0f)
+        bounds to Brush.verticalGradient(
+            0f to transparent, .22f to fill, .77f to fill, 1f to transparent,
+            startY = bounds.top, endY = bounds.bottom,
+        )
+    }
+    onDrawBehind {
+        val reveal = playerReveal(sheet.progress, .92f, 1f)
+        if (reveal > 0f) veils.forEach { (bounds, brush) ->
+            drawRoundRect(
+                brush, Offset(bounds.left, bounds.top), bounds.size,
+                cornerRadius = CornerRadius(bounds.height * .45f), alpha = reveal,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun PlayerScreen(
     vm: LumaViewModel,
@@ -63,6 +93,7 @@ internal fun PlayerScreen(
     artworkScene: PlayerArtworkScene?,
     miniSurface: Color,
     wide: Boolean,
+    settled: Boolean,
     panel: String,
     onSleepTimer: (() -> Unit)? = null,
     setPanel: (String) -> Unit
@@ -80,59 +111,82 @@ internal fun PlayerScreen(
         LiquidBackdropHost(
             Modifier.fillMaxSize(),
             content = {
-                PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, panel != "player", { presentedArtwork = it }) {
+                PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, settled, panel != "player", { presentedArtwork = it }) {
                     detailsHeight.intValue
                 }
             },
             overlay = {
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
-                    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        val compact = wide || maxHeight < 710.dp
-                        val compactDetailsHeight = maxHeight * if (maxHeight < 570.dp) .78f else .72f
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
                         val density = LocalDensity.current
                         val direction = LocalLayoutDirection.current
                         val insets = WindowInsets.safeDrawing
                         val topInset = insets.getTop(density)
                         val leftInset = insets.getLeft(density, direction)
                         val rightInset = insets.getRight(density, direction)
-                        val usableWidth = with(density) { maxWidth.toPx() }
-                        val usableHeight = with(density) { maxHeight.toPx() }
+                        val bottomInset = insets.getBottom(density)
+                        val width = with(density) { maxWidth.toPx() }
+                        val height = with(density) { maxHeight.toPx() }
+                        val usableWidth = (width - leftInset - rightInset).coerceAtLeast(0f)
+                        val usableHeight = with(density) { (height - topInset - bottomInset).coerceAtLeast(0f).toDp() }
+                        val compact = wide || usableHeight < 710.dp
+                        val compactDetailsHeight = usableHeight * if (usableHeight < 570.dp) .78f else .72f
                         val margin = with(density) { LumaSpacing.Page.toPx() }
+                        val panelGap = with(density) { 28.dp.toPx() }
                         val buttonWidth = with(density) { 48.dp.toPx() }
                         val sampleRadius = with(density) { 13.dp.toPx() }
+                        val albumInset = with(density) { 20.dp.toPx() }
+                        val albumMaxWidth = with(density) { 224.dp.toPx() }
                         val measuredDetails = detailsHeight.intValue
-                        val heightOfControls = if (measuredDetails > 0) measuredDetails.toFloat() else usableHeight * .42f
-                        val artworkHeight = usableHeight + topInset - heightOfControls + with(density) { 96.dp.toPx() }
+                        val heightOfControls = if (measuredDetails > 0) measuredDetails.toFloat() else height * .42f
+                        val focus = playerArtworkBounds(width, height, (height - bottomInset - heightOfControls).coerceAtLeast(0f),
+                            with(density) { 96.dp.toPx() }, wide)
                         val albumStyle = MaterialTheme.typography.labelMedium
                         val textMeasurer = rememberTextMeasurer()
                         val albumWidth = remember(album, albumStyle, textMeasurer) {
                             if (album.isEmpty()) 0 else textMeasurer.measure(album, style = albumStyle, maxLines = 1, softWrap = false).size.width
                         }
-                        val samples = remember(presentedArtwork, wide, panel, usableWidth, artworkHeight, topInset,
-                            leftInset, rightInset, margin, buttonWidth, sampleRadius, albumWidth, direction) {
-                            val map = presentedArtwork.ambient.controlLuminance.takeUnless { wide || panel != "player" || artworkHeight <= 0f }
-                            if (map == null) null else {
-                                val photo = Size(usableWidth + leftInset + rightInset, artworkHeight)
-                                val first = margin + buttonWidth / 2f
-                                val y = topInset + buttonWidth / 2f
-                                fun sample(from: Float, to: Float): ArtworkLuminance {
-                                    val (x0, x1) = if (direction == LayoutDirection.Ltr) {
-                                        leftInset + from to leftInset + to
-                                    } else photo.width - rightInset - to to photo.width - rightInset - from
-                                    return map.sampleTopCrop(Rect(x0, y - sampleRadius, x1, y + sampleRadius), photo)
-                                }
-                                val albumStart = margin + buttonWidth * 1.35f
-                                val albumEnd = (albumStart + albumWidth).coerceAtMost(usableWidth - margin - buttonWidth)
-                                Triple(
-                                    sample(first - sampleRadius, first + sampleRadius),
-                                    sample(usableWidth - first - sampleRadius, usableWidth - first + sampleRadius),
-                                    sample(albumStart, albumEnd.coerceAtLeast(albumStart)),
-                                )
+                        val samples = remember(presentedArtwork, wide, panel, usableWidth, focus, topInset,
+                            leftInset, margin, panelGap, buttonWidth, sampleRadius, albumInset, albumMaxWidth, albumWidth, direction) {
+                            val headerStart = if (wide) (usableWidth + panelGap) / 2f else margin
+                            val headerEnd = usableWidth - margin
+                            val first = headerStart + buttonWidth / 2f
+                            val last = headerEnd - buttonWidth / 2f
+                            val y = topInset + buttonWidth / 2f
+                            fun sample(from: Float, to: Float): ArtworkLuminance? {
+                                val (x0, x1) = if (direction == LayoutDirection.Ltr) {
+                                    leftInset + from to leftInset + to
+                                } else leftInset + usableWidth - to to leftInset + usableWidth - from
+                                return presentedArtwork.sampleChrome(Rect(x0, y - sampleRadius, x1, y + sampleRadius), focus, wide, panel != "player")
+                            }
+                            val albumStart = headerStart + buttonWidth + albumInset
+                            val albumEnd = (albumStart + minOf(albumWidth.toFloat(), albumMaxWidth))
+                                .coerceAtMost(headerEnd - buttonWidth - albumInset)
+                            Triple(
+                                sample(first - sampleRadius, first + sampleRadius),
+                                sample(last - sampleRadius, last + sampleRadius),
+                                if (albumEnd > albumStart) sample(albumStart, albumEnd) else null,
+                            )
+                        }
+                        val closeInk = rememberPlayerControlInk(samples.first, 3.8f, icon = true)
+                        val menuInk = rememberPlayerControlInk(samples.second, 3.8f, icon = true)
+                        val albumInk = rememberPlayerControlInk(samples.third, 4.5f)
+                        val statusHeight = WindowInsets.statusBars.getTop(density).toFloat()
+                        val statusMargin = with(density) { 10.dp.toPx() }
+                        val statusWidth = minOf(with(density) { 126.dp.toPx() }, usableWidth * .34f)
+                        val statusPatches = remember(presentedArtwork, focus, wide, panel, statusHeight, statusMargin, statusWidth, width, leftInset, rightInset) {
+                            if (statusHeight <= 0f || statusWidth <= statusMargin) emptyList() else listOf(
+                                Rect(leftInset + statusMargin, 0f, leftInset + statusWidth, statusHeight),
+                                Rect(width - rightInset - statusWidth, 0f, width - rightInset - statusMargin, statusHeight),
+                            ).mapNotNull { bounds ->
+                                presentedArtwork.sampleChrome(bounds, focus, wide, panel != "player")
+                                    ?.let { StatusIconPatch(bounds, it) }
                             }
                         }
-                        val closeInk = rememberPlayerControlInk(samples?.first, 3.8f, icon = true)
-                        val menuInk = rememberPlayerControlInk(samples?.second, 3.8f, icon = true)
-                        val albumInk = rememberPlayerControlInk(samples?.third, 4.5f)
+                        val statusPatch = remember(statusPatches) { statusPatches.map { it.luminance }.reduceOrNull(ArtworkLuminance::merge) }
+                        val statusInk = rememberPlayerControlInk(statusPatch, StatusIconContrast)
+                        SideEffect { sheet.lightStatusBarIcons = statusInk.light }
+                        Box(Modifier.matchParentSize().statusIconProtection(sheet, statusPatches, statusInk))
                         val favoriteBackground = remember(presentedArtwork, direction) {
                             val palette = presentedArtwork.ambient.palette
                             val end = if (direction == LayoutDirection.Ltr) palette.bottomRight else palette.bottomLeft
@@ -142,10 +196,15 @@ internal fun PlayerScreen(
                                 maxOf(base.luminance(), near.luminance()), maxOf(artworkChroma(base), artworkChroma(near)))
                         }
                         val favoriteInk = rememberPlayerControlInk(favoriteBackground, 3.8f, icon = true)
-                        val chrome = Modifier.graphicsLayer {
+                        val controlsMotion = Modifier.graphicsLayer {
                             val progress = sheet.progress
-                            alpha = ((progress - PlayerControlHandoff) / (1f - PlayerControlHandoff)).coerceIn(0f, 1f)
+                            alpha = playerReveal(progress, .50f, .94f)
                             translationY = (1f - progress) * 86.dp.toPx()
+                        }
+                        val headerMotion = Modifier.graphicsLayer {
+                            val progress = sheet.progress
+                            alpha = playerReveal(progress, .68f, 1f)
+                            translationY = (1f - progress) * (sheet.miniInHost()?.top ?: height * .85f)
                         }
                         val panelContent: @Composable (Modifier) -> Unit = { modifier ->
                             when (panel) {
@@ -201,33 +260,38 @@ internal fun PlayerScreen(
                             )
                             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                         }
-                        if (wide) {
-                            Row(
-                                Modifier.fillMaxSize().padding(horizontal = LumaSpacing.Page).then(chrome),
-                                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                panelContent(Modifier.weight(1f).fillMaxHeight())
-                                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                                    header(Modifier)
-                                    if (standby.armed) Text(stringResource(R.string.player_standby_rotate), style = MaterialTheme.typography.labelSmall)
-                                    details()
+                        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            if (wide) {
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = LumaSpacing.Page),
+                                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val panelArea = Modifier.weight(1f).fillMaxHeight()
+                                    panelContent(if (panel == "player") panelArea else panelArea.then(controlsMotion))
+                                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                                        header(headerMotion)
+                                        if (standby.armed) Text(stringResource(R.string.player_standby_rotate), modifier = headerMotion,
+                                            style = MaterialTheme.typography.labelSmall)
+                                        Column(controlsMotion, content = details)
+                                    }
                                 }
-                            }
-                        } else {
-                            val insetChrome = Modifier.padding(horizontal = LumaSpacing.Page).then(chrome)
-                            Column(Modifier.fillMaxSize()) {
-                                header(insetChrome)
-                                if (standby.armed) Text(stringResource(R.string.player_standby_waiting), modifier = insetChrome, style = MaterialTheme.typography.labelSmall)
-                                val panelArea = Modifier.weight(1f).fillMaxWidth()
-                                // The noninteractive artwork fills the safe area, including both margins.
-                                panelContent(if (panel == "player") panelArea else panelArea.then(insetChrome))
-                                Column(
-                                    insetChrome.heightIn(max = compactDetailsHeight)
-                                        .onSizeChanged { detailsHeight.intValue = it.height }
-                                        .verticalScroll(rememberScrollState()),
-                                    content = details
-                                )
+                            } else {
+                                val chromePadding = Modifier.padding(horizontal = LumaSpacing.Page)
+                                Column(Modifier.fillMaxSize()) {
+                                    header(chromePadding.then(headerMotion))
+                                    if (standby.armed) Text(stringResource(R.string.player_standby_waiting), modifier = chromePadding.then(headerMotion),
+                                        style = MaterialTheme.typography.labelSmall)
+                                    val panelArea = Modifier.weight(1f).fillMaxWidth()
+                                    // The noninteractive artwork fills the safe area, including both margins.
+                                    panelContent(if (panel == "player") panelArea else panelArea.then(chromePadding).then(controlsMotion))
+                                    Column(
+                                        chromePadding.then(controlsMotion).heightIn(max = compactDetailsHeight)
+                                            .onSizeChanged { detailsHeight.intValue = it.height }
+                                            .verticalScroll(rememberScrollState()),
+                                        content = details
+                                    )
+                                }
                             }
                         }
                     }

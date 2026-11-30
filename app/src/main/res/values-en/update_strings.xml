@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="update_title">Software update</string>
+    <string name="update_back">Back</string>
     <string name="update_current">Installed version %1$s</string>
     <string name="update_latest">Latest stable version %1$s</string>
     <string name="update_last_checked">Last checked %1$s</string>
@@ -32,6 +33,7 @@
     <string name="update_notifications">Notify me about updates</string>
     <string name="update_notification_settings">Open notification settings</string>
     <string name="update_wifi_only">Download only on Wi-Fi</string>
+    <string name="update_wifi_only_wrap">Download only\non Wi-Fi</string>
     <string name="update_github">Open GitHub Releases</string>
     <string name="update_cannot_open">This device could not open the requested screen.</string>
     <string name="update_mobile_title">Download over mobile data?</string>

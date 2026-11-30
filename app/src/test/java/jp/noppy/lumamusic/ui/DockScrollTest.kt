@@ -24,22 +24,49 @@ class DockScrollTest {
         assertTrue(dock.compact)
     }
 
-    @Test fun standardWidthFitsFourTabsAndOneMiniPlayerAction() {
-        for (scale in listOf(1f, 1.3f)) {
+    @Test fun compactNavigationReservesOnlyOneButtonAtEachWidth() {
+        for (scale in listOf(1f, 1.3f, 2f)) {
             for (pixelsPerDp in listOf(1f, 2.625f, 3f)) {
-                val density = Density(pixelsPerDp, scale)
-                with(density) {
-                    assertEquals(
-                        4 * DockTouchSize.roundToPx() + 2 * DockNavPadding.roundToPx(),
-                        compactDockNavWidth(4).roundToPx(),
-                    )
-                    assertEquals(scale == 1f, compactDockFits(328.dp, 4))
-                    assertTrue(compactDockFits(368.dp, 4))
-                    assertFalse(compactDockFits(288.dp, 4))
+                with(Density(pixelsPerDp, scale)) {
+                    for (width in listOf(320.dp, 360.dp, 377.dp, 393.dp, 412.dp)) {
+                        val available = width - 24.dp
+                        val layout = compactDockLayout(available)
+                        val player = MiniPlayerPresentation(compact = 1f)
+                        assertEquals(56.dp.roundToPx(), layout.navigationWidth.roundToPx())
+                        assertTrue(layout.titleWidth >= 136.dp)
+                        assertEquals(32.dp, player.artworkSize)
+                        val total = layout.navigationWidth.roundToPx() + layout.gap.roundToPx() +
+                            layout.titleWidth.roundToPx() + player.artworkSize.roundToPx() +
+                            player.artworkGap.roundToPx() + DockTouchSize.roundToPx() + 2 * player.contentPadding.roundToPx()
+                        assertEquals(available.roundToPx(), total)
+                    }
                 }
             }
         }
-        assertFalse(Density(1f, 2f).compactDockFits(368.dp, 4))
+    }
+
+    @Test fun compactDockShowsArtistAtStandardAndLargeTextSizesOnANarrowPhone() {
+        with(Density(2.625f, 1f)) {
+            assertTrue(compactDockLayout(320.dp - 24.dp).showArtist)
+        }
+        with(Density(2.625f, 2f)) {
+            assertTrue(compactDockLayout(320.dp - 24.dp).showArtist)
+        }
+    }
+
+    @Test fun manuallyExpandedDockWaitsForANewScrollThreshold() {
+        val dock = DockScroll(30f, 18f)
+        fun scroll(y: Float) = dock.onPostScroll(Offset(0f, y), Offset.Zero, NestedScrollSource.UserInput)
+        scroll(-30f)
+        assertTrue(dock.compact)
+        scroll(12f)
+        dock.expand()
+        assertFalse(dock.compact)
+        dock.onPostScroll(Offset(0f, -100f), Offset.Zero, NestedScrollSource.SideEffect)
+        scroll(-20f)
+        assertFalse(dock.compact)
+        scroll(-10f)
+        assertTrue(dock.compact)
     }
 
     @Test fun collapseAndExpandRequireTravelInTheSameDirection() {
@@ -59,15 +86,5 @@ class DockScrollTest {
         dock.enabled = true
         scroll(7f)
         assertFalse(dock.compact)
-    }
-
-    @Test fun artworkUsesOnlySpaceLeftAfterTheTitleAndPlayButton() {
-        with(Density(2.625f, 1f)) {
-            val narrow = 328.dp - compactDockNavWidth(4)
-            val wide = 400.dp - compactDockNavWidth(4) - LumaSpacing.Small
-            assertTrue(compactDockFits(328.dp, 4))
-            assertFalse(compactMiniFitsArtwork(narrow))
-            assertTrue(compactMiniFitsArtwork(wide))
-        }
     }
 }
