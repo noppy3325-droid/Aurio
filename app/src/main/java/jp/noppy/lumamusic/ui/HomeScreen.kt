@@ -170,7 +170,7 @@ private fun HomeHeader(openRecords: () -> Unit, openSettings: () -> Unit) {
                 IconButton(openRecords) { Icon(Icons.Rounded.BarChart, recordsLabel, tint = MaterialTheme.colorScheme.primary) }
             }
             IconButton(openSettings) {
-                Icon(Icons.Rounded.Settings, stringResource(R.string.settings_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Tune, stringResource(R.string.settings_title), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

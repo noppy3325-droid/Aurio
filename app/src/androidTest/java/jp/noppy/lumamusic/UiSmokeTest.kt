@@ -197,6 +197,8 @@ class UiSmokeTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         val homeTitle = context.getString(R.string.common_home)
         val settingsTitle = context.getString(R.string.settings_title)
+        val volumeLabel = context.getString(R.string.settings_show_player_volume_bar)
+        val volumeWasVisible = runBlocking { app.settings.preferences.first().showPlayerVolumeBar }
         fun homeHeaderVisible() = nodes().any { node ->
             node.isVisibleToUser && node.text?.toString() == homeTitle && !node.isClickable &&
                 android.graphics.Rect().also(node::getBoundsInScreen).top < activity.window.decorView.height / 3
@@ -208,10 +210,17 @@ class UiSmokeTest {
             eventually("Home opens the shared settings screen") {
                 nodes().any { it.isHeading && it.text?.toString() == settingsTitle }
             }
-            click(context.getString(R.string.settings_back))
+            for (attempt in 1..3) {
+                if (nodes().any { it.isVisibleToUser && it.text?.toString() == volumeLabel }) break
+                swipe(activity, .55f, .78f, .55f, .44f)
+            }
+            click(volumeLabel)
+            assertEquals(!volumeWasVisible, runBlocking { app.settings.preferences.first().showPlayerVolumeBar })
+            assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
             eventually("Closing settings returns to Home") { homeHeaderVisible() }
         } finally {
             main { activity.finish() }
+            runBlocking { app.settings.boolean("showPlayerVolumeBar", volumeWasVisible) }
         }
     }
 
@@ -692,52 +701,85 @@ class UiSmokeTest {
                 textPresent(top.title)
             }
             screenshot("01-library-light")
-            val fullLibrary = app.library.tracks.first().map(Track::uri).toSet()
-            eventually("glass shuffle control") { textPresent("全曲シャッフル") }
-            val shuffleBounds = android.graphics.Rect()
-            val sortBounds = android.graphics.Rect()
-            val libraryControls = nodes()
-            libraryControls.first { it.contentDescription?.toString() == "全曲シャッフル" }.getBoundsInScreen(shuffleBounds)
-            libraryControls.first { it.contentDescription?.toString() == "曲の並べ替え" }.getBoundsInScreen(sortBounds)
-            assertEquals("Shuffle shares the sort row", sortBounds.centerY(), shuffleBounds.centerY())
-            val windowView = activity.window.decorView
-            val origin = IntArray(2).also(windowView::getLocationOnScreen)
-            val x = (shuffleBounds.exactCenterX() - origin[0]) / windowView.width
-            val y = (shuffleBounds.exactCenterY() - origin[1]) / windowView.height
-            swipe(activity, x, y, x, y, durationMs = 150)
-            assertFalse(textPresent("プレイヤーを閉じる"))
-            swipe(activity, x, y, x - .18f, y, durationMs = 3_250)
-            assertFalse(textPresent("プレイヤーを閉じる"))
-            val holdHint = context.getString(R.string.shuffle_hold_hint)
-            if (InstrumentationRegistry.getArguments().getString("captureHoldHint") == "true") {
-                // Capturing and inspecting a screen can extend the hold on a software-rendered emulator.
-                swipe(activity, x, y, x, y, durationMs = 950, frame = "v190-shuffle-hold", frameStep = 5) {
-                    assertTrue("The instruction is visible while the shuffle control is pressed", textPresent(holdHint))
+            val upcoming = tracks[tracks.lastIndex - 1]
+            main { player.pause(); player.seekTo(1500) }
+            eventually("the selected track is visible in the library") {
+                val visible = nodes().filter { it.isVisibleToUser }
+                val song = visible.firstOrNull { it.text?.toString() == upcoming.title } ?: return@eventually false
+                val songBounds = android.graphics.Rect().also(song::getBoundsInScreen)
+                val action = visible.filter { it.contentDescription?.toString() == "曲の操作" }.minByOrNull {
+                    kotlin.math.abs(android.graphics.Rect().also(it::getBoundsInScreen).centerY() - songBounds.centerY())
                 }
-                return@runBlocking
+                generateSequence(action) { it.parent }.firstOrNull { it.isClickable }
+                    ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             }
-            val releasedAfter = swipe(activity, x, y, x, y, durationMs = 950)
-            assertTrue("The short test hold lasted $releasedAfter ms", releasedAfter < 3_000)
-            eventually("releasing the shuffle control hides the instruction") { !textPresent(holdHint) }
-            assertFalse("A hold released before three seconds must not start playback", textPresent("プレイヤーを閉じる"))
-            main { assertFalse(player.shuffleModeEnabled) }
-            click("全曲シャッフル")
-            assertTrue(textPresent("全曲をシャッフルしますか？"))
-            assertFalse(textPresent("プレイヤーを閉じる"))
-            click("キャンセル")
-            swipe(activity, x, y, x, y, durationMs = 3_600, frameStep = 9) {
-                main { assertTrue("Playback is requested before the finger is released", player.shuffleModeEnabled) }
-            }
-            eventually("Library Quick Shuffle starts the displayed song collection") {
-                var active = false
+            click("次に再生")
+            eventually("the library menu queues the song immediately after the paused track") {
+                var matches = false
                 main {
-                    active = player.isPlaying && player.shuffleModeEnabled &&
-                        List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toSet() == fullLibrary
+                    matches = player.mediaItemCount == fixtureQueue.size + 1 && !player.playWhenReady &&
+                        player.currentMediaItem?.mediaId == top.uri && player.currentPosition == 1500L &&
+                        player.getMediaItemAt(player.currentMediaItemIndex + 1).mediaId == upcoming.uri
                 }
-                active && textPresent("プレイヤーを閉じる")
+                matches
             }
-            screenshot("v140-library-quick-playing")
-            click("プレイヤーを閉じる")
+            eventually("the queue confirmation clears the gesture area") {
+                !textPresent(context.getString(R.string.feedback_play_next))
+            }
+            val windowView = activity.window.decorView
+            if (InstrumentationRegistry.getArguments().getString("skipQuickShuffle") != "true") {
+                val fullLibrary = app.library.tracks.first().map(Track::uri).toSet()
+                eventually("glass shuffle control") { textPresent("全曲シャッフル") }
+                val shuffleBounds = android.graphics.Rect()
+                val sortBounds = android.graphics.Rect()
+                val libraryControls = nodes()
+                libraryControls.first { it.contentDescription?.toString() == "全曲シャッフル" }.getBoundsInScreen(shuffleBounds)
+                libraryControls.first { it.contentDescription?.toString() == "曲の並べ替え" }.getBoundsInScreen(sortBounds)
+                assertEquals("Shuffle shares the sort row", sortBounds.centerY(), shuffleBounds.centerY())
+                val origin = IntArray(2).also(windowView::getLocationOnScreen)
+                val x = (shuffleBounds.exactCenterX() - origin[0]) / windowView.width
+                val y = (shuffleBounds.exactCenterY() - origin[1]) / windowView.height
+                // Let Android deliver one tap. A sequence of synchronous moves can outlast
+                // the hold threshold on a software-rendered emulator.
+                val tap = "input tap ${shuffleBounds.centerX()} ${shuffleBounds.centerY()}"
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(tap)).use { it.readBytes() }
+                instrumentation.waitForIdleSync()
+                assertFalse(textPresent("プレイヤーを閉じる"))
+                main { assertFalse(player.shuffleModeEnabled) }
+                if (InstrumentationRegistry.getArguments().getString("quickShuffleTapOnly") == "true") return@runBlocking
+                swipe(activity, x, y, x - .18f, y, durationMs = 3_250)
+                assertFalse(textPresent("プレイヤーを閉じる"))
+                val holdHint = context.getString(R.string.shuffle_hold_hint)
+                if (InstrumentationRegistry.getArguments().getString("captureHoldHint") == "true") {
+                    // Capturing and inspecting a screen can extend the hold on a software-rendered emulator.
+                    swipe(activity, x, y, x, y, durationMs = 950, frame = "v190-shuffle-hold", frameStep = 5) {
+                        assertTrue("The instruction is visible while the shuffle control is pressed", textPresent(holdHint))
+                    }
+                    return@runBlocking
+                }
+                val releasedAfter = swipe(activity, x, y, x, y, durationMs = 950)
+                assertTrue("The short test hold lasted $releasedAfter ms", releasedAfter < 3_000)
+                eventually("releasing the shuffle control hides the instruction") { !textPresent(holdHint) }
+                assertFalse("A hold released before three seconds must not start playback", textPresent("プレイヤーを閉じる"))
+                main { assertFalse(player.shuffleModeEnabled) }
+                click("全曲シャッフル")
+                assertTrue(textPresent("全曲をシャッフルしますか？"))
+                assertFalse(textPresent("プレイヤーを閉じる"))
+                click("キャンセル")
+                swipe(activity, x, y, x, y, durationMs = 3_600, frameStep = 9) {
+                    main { assertTrue("Playback is requested before the finger is released", player.shuffleModeEnabled) }
+                }
+                eventually("Library Quick Shuffle starts the displayed song collection") {
+                    var active = false
+                    main {
+                        active = player.isPlaying && player.shuffleModeEnabled &&
+                            List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }.toSet() == fullLibrary
+                    }
+                    active && textPresent("プレイヤーを閉じる")
+                }
+                screenshot("v140-library-quick-playing")
+                click("プレイヤーを閉じる")
+            }
             main {
                 player.shuffleModeEnabled = false
                 player.setMediaItems(fixtureQueue, fixtureQueue.lastIndex, 0)
@@ -781,7 +823,7 @@ class UiSmokeTest {
                         !tabSelected("ライブラリ") && dockBounds("プレイリスト") == null
                 }
                 withMotionRecording("recordDock", "540x1200", "dock", seconds = 24) {
-                    swipe(activity, .73f, .69f, .73f, .41f)
+                    swipe(activity, .53f, .60f, .53f, .32f)
                     try {
                         eventually("vertical scrolling leaves one navigation button next to the track") { dockIsOneRow() }
                     } catch (failure: AssertionError) {

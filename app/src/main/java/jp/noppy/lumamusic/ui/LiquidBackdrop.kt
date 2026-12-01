@@ -125,10 +125,11 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
     }
 }
 
-/** Capture the live page once. The dock and the lifted lens independently read that page. */
+/** Capture a backdrop once for the glass surfaces in the overlay. */
 @Composable fun LiquidBackdropHost(
     modifier: Modifier = Modifier,
     capture: Boolean = true,
+    backgroundColor: Color = MaterialTheme.colorScheme.background,
     content: @Composable BoxScope.() -> Unit,
     overlay: @Composable BoxScope.() -> Unit,
 ) {
@@ -153,10 +154,8 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
             val observedSource = if (probe == null) sourceLayer else {
                 sourceLayer.onGloballyPositioned { probe.coordinates = it }
             }
-            // Keep the base in the recording. Every glass layer samples the same opaque
-            // page, even while its content is translating or changing pages.
             Box(
-                Modifier.matchParentSize().then(observedSource).background(MaterialTheme.colorScheme.background),
+                Modifier.matchParentSize().then(observedSource).background(backgroundColor),
                 content = content,
             )
             overlay()

@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -360,7 +359,7 @@ internal fun MiniTrackText(
     val artistStyle = typography.bodySmall.copy(
         fontSize = lerp(typography.bodySmall.fontSize, 12.sp, compact),
         lineHeight = lerp(typography.bodySmall.lineHeight, 16.sp, compact),
-        color = LocalContentColor.current.copy(alpha = .84f),
+        color = dockMatteColors().secondary,
     )
     Column(Modifier.fillMaxWidth().clipToBounds()) {
         DockMarqueeText(title, style = titleStyle, animate = canMarquee)

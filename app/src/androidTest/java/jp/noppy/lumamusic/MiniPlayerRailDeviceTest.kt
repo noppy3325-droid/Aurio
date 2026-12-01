@@ -66,7 +66,7 @@ class MiniPlayerRailDeviceTest {
                                     .clip(DockChromeShape)
                                     .background(Color.White)) {
                                     val progress = remember(fraction) { mutableStateOf<Float?>(fraction) }
-                                    MiniPlayerProgress(progress, Color.Black)
+                                    MiniPlayerProgress(progress, Color(0xFF55555C), Color(0xFFE6E6E9))
                                 }
                             }
                         }

@@ -224,7 +224,10 @@ import kotlin.math.roundToInt
                     else -> {
                         val bottomContentPadding = with(LocalDensity.current) { dockHeightPx.toDp() } + LumaDock.ListClearance
                         val backgroundSemantics = if (playerVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
-                        LiquidBackdropHost(Modifier.fillMaxSize().imePadding().then(backgroundSemantics), capture = !playerCoversBars, content = {
+                        val shuffleAnchor = libraryShuffle.anchor.takeIf {
+                            canSwipeTabs && LumaTabs[pager.settledPage].key == "library" && !pager.isScrollInProgress
+                        }
+                        LiquidBackdropHost(Modifier.fillMaxSize().imePadding().then(backgroundSemantics), capture = shuffleAnchor != null, content = {
                             HorizontalPager(
                                 state = pager,
                                 modifier = Modifier.fillMaxSize().nestedScroll(dockScroll)
@@ -281,19 +284,17 @@ import kotlin.math.roundToInt
                                 onExpandNavigation = dockScroll::expand,
                                 onLensOwnershipChanged = { lensOwnsPointer = it },
                             )
-                            val libraryVisible = LumaTabs[pager.settledPage].key == "library" && !pager.isScrollInProgress
-                            val anchor = libraryShuffle.anchor
-                            if (libraryVisible && canSwipeTabs && anchor != null) {
+                            if (shuffleAnchor != null) {
                                 LibraryShuffleButton(
                                     enabled = playback.connected && libraryShuffle.tracks.isNotEmpty(),
                                     onHoldingChanged = { libraryShuffle.holding = it },
                                     modifier = Modifier.absoluteOffset {
                                         val radius = LibraryShuffleTouchSize.toPx() / 2f
-                                        IntOffset((anchor.x - radius).roundToInt(), (anchor.y - radius).roundToInt())
+                                        IntOffset((shuffleAnchor.x - radius).roundToInt(), (shuffleAnchor.y - radius).roundToInt())
                                     },
                                 ) {
                                     vm.quickShuffle(libraryShuffle.tracks) {
-                                        if (!reducedMotion) shuffleRipple = anchor
+                                        if (!reducedMotion) shuffleRipple = shuffleAnchor
                                         openPlayer()
                                     }
                                 }
@@ -305,6 +306,7 @@ import kotlin.math.roundToInt
                                     sheet, vm, playback, selected, users.any { it.uri == playback.mediaId && it.favorite },
                                     standby, { showOutput = true }, openSound, Modifier.matchParentSize(),
                                     onSleepTimer = { showSleepTimer = true },
+                                    showVolumeBar = prefs.showPlayerVolumeBar,
                                 )
                             }
                         }

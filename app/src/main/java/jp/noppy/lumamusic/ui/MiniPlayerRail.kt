@@ -68,13 +68,11 @@ private fun Density.railFor(size: Size, layoutDirection: LayoutDirection): MiniP
 }
 
 @Composable
-internal fun BoxScope.MiniPlayerProgress(fraction: State<Float?>, ink: Color) {
+internal fun BoxScope.MiniPlayerProgress(fraction: State<Float?>, playedColor: Color, trackColor: Color) {
     val description = stringResource(R.string.dock_playback_progress)
     Layout(
         modifier = Modifier.matchParentSize().clip(DockChromeShape).drawWithCache {
             val rail = railFor(size, layoutDirection)
-            val trackColor = ink.copy(alpha = .21f)
-            val playedColor = ink.copy(alpha = .76f)
             onDrawBehind {
                 val value = fraction.value
                 if (rail != null && value != null) {

@@ -11,6 +11,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,6 +26,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -38,6 +41,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -96,47 +100,47 @@ import kotlin.math.sin
     val pressed by interaction.collectIsPressedAsState()
     val playInteraction = remember { MutableInteractionSource() }
     val playPressed by playInteraction.collectIsPressedAsState()
-    val reduced = LocalReducedMotion.current
-    val lift = animateFloatAsState(if (pressed && !reduced) .65f else 0f, label = "mini player lens lift")
-    val materialLift = remember(lift) { { lift.value } }
-    Box(modifier.fillMaxWidth()) {
-        DockChrome(Modifier.matchParentSize(), materialLift)
-        MiniPlayerProgress(progress, LocalContentColor.current)
-        MiniPlayerContents(
-            presentation,
-            trackModifier = trackGesture
-                .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = stringResource(R.string.dock_open_player), onClick = open)
-                .semantics {
-                    customActions = buildList {
-                        if (playback.previousItem != null) add(CustomAccessibilityAction(previousLabel, previous))
-                        if (playback.nextItem != null) add(CustomAccessibilityAction(nextLabel, next))
+    val colors = dockMatteColors()
+    CompositionLocalProvider(LocalContentColor provides colors.foreground) {
+        Box(modifier.fillMaxWidth()) {
+            DockChrome(Modifier.matchParentSize())
+            MiniPlayerProgress(progress, colors.progressPlayed, colors.progressTrack)
+            MiniPlayerContents(
+                presentation,
+                trackModifier = trackGesture
+                    .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClickLabel = stringResource(R.string.dock_open_player), onClick = open)
+                    .semantics {
+                        customActions = buildList {
+                            if (playback.previousItem != null) add(CustomAccessibilityAction(previousLabel, previous))
+                            if (playback.nextItem != null) add(CustomAccessibilityAction(nextLabel, next))
+                        }
+                    },
+                tracks = { tracks(!pressed && !playPressed) },
+                play = {
+                    IconButton(toggle, modifier = Modifier.size(DockTouchSize), interactionSource = playInteraction) {
+                        Icon(
+                            if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
+                            Modifier.size(27.dp),
+                        )
                     }
                 },
-            tracks = { tracks(!pressed && !playPressed) },
-            play = {
-                IconButton(toggle, modifier = Modifier.size(DockTouchSize), interactionSource = playInteraction) {
-                    Icon(
-                        if (playback.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        stringResource(if (playback.playing) R.string.common_pause else R.string.common_play),
-                        Modifier.size(27.dp),
-                    )
-                }
-            },
-            next = { nextSpace ->
-                // Move Play with the shrinking slot. A partial Next slot has no touch target.
-                if (nextSpace == 1f) {
-                    IconButton({ next() }, modifier = Modifier.size(DockTouchSize), enabled = playback.nextItem != null) {
-                        Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+                next = { nextSpace ->
+                    // Move Play with the shrinking slot. A partial Next slot has no touch target.
+                    if (nextSpace == 1f) {
+                        IconButton({ next() }, modifier = Modifier.size(DockTouchSize), enabled = playback.nextItem != null) {
+                            Icon(Icons.Rounded.SkipNext, nextLabel, Modifier.size(25.dp))
+                        }
+                    } else {
+                        Icon(
+                            Icons.Rounded.SkipNext, null,
+                            Modifier.size(25.dp).graphicsLayer { alpha = nextSpace },
+                            tint = LocalContentColor.current.copy(alpha = if (playback.nextItem == null) .38f else 1f),
+                        )
                     }
-                } else {
-                    Icon(
-                        Icons.Rounded.SkipNext, null,
-                        Modifier.size(25.dp).graphicsLayer { alpha = nextSpace },
-                        tint = LocalContentColor.current.copy(alpha = if (playback.nextItem == null) .38f else 1f),
-                    )
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 
@@ -151,21 +155,40 @@ internal val LumaTabs = listOf(
 
 internal val DockChromeShape = RoundedCornerShape(LumaDock.NavigationRadius.dp)
 
+internal data class DockMatteColors(
+    val surface: Color,
+    val selection: Color,
+    val foreground: Color,
+    val secondary: Color,
+    val progressTrack: Color,
+    val progressPlayed: Color,
+    val border: Color,
+)
+
+private val LightDockMatte = DockMatteColors(
+    Color.White, Color(0xFFEDEDF0), Color(0xFF18181B), Color(0xFF55555C),
+    Color(0xFFE6E6E9), Color(0xFF55555C), Color(0xFFE7E7EA),
+)
+private val DarkDockMatte = DockMatteColors(
+    Color(0xFF232326), Color(0xFF3A3A3F), Color(0xFFF4F4F5), Color(0xFFB8B8BE),
+    Color(0xFF45454B), Color(0xFFD4D4D8), Color(0xFF363639),
+)
+
 @Composable
-private fun DockChrome(modifier: Modifier, lift: () -> Float = { 0f }) {
-    Box(
-        modifier.liquidSurface(
-            LumaDock.NavigationRadius, highlight = LumaDock.GlassHighlight,
-            shadow = null, lensLift = lift, shape = DockChromeShape, protectForeground = true,
-        ),
-    )
+internal fun dockMatteColors(): DockMatteColors =
+    if (MaterialTheme.colorScheme.background.luminance() < .5f) DarkDockMatte else LightDockMatte
+
+@Composable
+private fun DockChrome(modifier: Modifier) {
+    val colors = dockMatteColors()
+    Box(modifier.background(colors.surface, DockChromeShape).border(.5.dp, colors.border, DockChromeShape))
 }
 
 @Composable
 internal fun CompactNavigationButton(modifier: Modifier, onExpand: () -> Unit) {
     Box(modifier.clip(DockChromeShape).clickable(role = Role.Button, onClick = onExpand), contentAlignment = Alignment.Center) {
         DockChrome(Modifier.matchParentSize())
-        Icon(Icons.Rounded.Apps, stringResource(R.string.dock_show_tabs), Modifier.size(23.dp))
+        Icon(Icons.Rounded.Apps, stringResource(R.string.dock_show_tabs), Modifier.size(23.dp), tint = dockMatteColors().foreground)
     }
 }
 
@@ -303,7 +326,7 @@ private class NavigationLensMotion(private val scope: CoroutineScope, tabCount: 
         ) {
             Box(
                 Modifier.matchParentSize().positionNavigationLens(pager, motion, reduced, compact, geometryLift)
-                    .liquidSurface(selectionLens = true, highlight = LumaDock.GlassHighlight),
+                    .background(dockMatteColors().selection, CircleShape),
             )
             Row(Modifier.fillMaxWidth().selectableGroup()) {
                 LumaTabs.forEachIndexed { index, tab ->
@@ -451,9 +474,8 @@ private fun Modifier.positionNavigationLens(
     modifier: Modifier,
 ) {
     val strength = (1f - abs(visualPosition() - index)).coerceIn(0f, 1f)
-    val ink = LocalContentColor.current
-    val selectedInk = lerp(ink, MaterialTheme.colorScheme.primary, .22f)
-    val tint = lerp(ink, selectedInk, strength)
+    val colors = dockMatteColors()
+    val tint = lerp(colors.secondary, colors.foreground, strength)
     Column(
         modifier.heightIn(min = lerp(56.dp, DockTouchSize, compact)).clip(LumaShapes.Pill)
             .selectable(chosen, interactionSource = interactions, indication = LocalIndication.current, role = Role.Tab, onClick = onSelect)

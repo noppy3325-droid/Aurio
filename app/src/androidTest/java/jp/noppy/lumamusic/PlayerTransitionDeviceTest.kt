@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.lifecycle.ViewModelProvider
@@ -34,6 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import jp.noppy.lumamusic.playback.PlaybackUi
 import jp.noppy.lumamusic.ui.LiquidBackdropHost
+import jp.noppy.lumamusic.ui.LumaColors
 import jp.noppy.lumamusic.ui.LumaDock
 import jp.noppy.lumamusic.ui.LumaGlassMiniPlayer
 import jp.noppy.lumamusic.ui.LumaTabs
@@ -54,15 +56,19 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class PlayerTransitionDeviceTest {
-    @Test fun capturesBothDirectionsFromTheNormalMiniPlayer() = capture(compact = false)
+    @Test fun capturesBothDirectionsFromTheNormalMiniPlayer() = capture(compact = false, theme = "light")
 
-    @Test fun capturesBothDirectionsFromTheCompactMiniPlayer() = capture(compact = true)
+    @Test fun capturesBothDirectionsFromTheCompactMiniPlayer() = capture(compact = true, theme = "light")
 
-    private fun capture(compact: Boolean) {
+    @Test fun capturesDarkNormalDock() = capture(compact = false, theme = "dark")
+
+    @Test fun capturesDarkCompactDock() = capture(compact = true, theme = "dark")
+
+    private fun capture(compact: Boolean, theme: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val cover = File.createTempFile("transition-artwork", ".png", context.cacheDir)
-        val directory = File(context.getExternalFilesDir(null), "rev4-player-frames").apply { mkdirs() }
+        val directory = File(context.getExternalFilesDir(null), "v194-player-frames").apply { mkdirs() }
         val mode = if (compact) "compact" else "normal"
         fun main(action: () -> Unit) = instrumentation.runOnMainSync(action)
         val activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
@@ -92,7 +98,7 @@ class PlayerTransitionDeviceTest {
                     val motion = remember(scope) { MiniPlayerMotion(scope) }
                     val playbackFraction = remember { mutableStateOf<Float?>(.3f) }
                     SideEffect { measuredSheet = player }
-                    LumaTheme("light") {
+                    LumaTheme(theme) {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                             LiquidBackdropHost(Modifier.fillMaxSize(), content = {}, overlay = {
                                 PlaybackDock(pager, compact, swipeEnabled = true, selectTab = {},
@@ -110,7 +116,8 @@ class PlayerTransitionDeviceTest {
                                         }
                                     })
                             })
-                            PlayerSheet(player, viewModel, playback, null, false, standbyController, {}, {}, Modifier.matchParentSize())
+                            PlayerSheet(player, viewModel, playback, null, false, standbyController, {}, {},
+                                Modifier.matchParentSize(), showVolumeBar = !compact)
                         }
                     }
                 }
@@ -134,14 +141,27 @@ class PlayerTransitionDeviceTest {
             val sheet = checkNotNull(measuredSheet)
             var travel = 0f
             main { travel = checkNotNull(sheet.miniInHost()).top }
+            val pageColor = (if (theme == "dark") LumaColors.Dark else LumaColors.Light).toArgb()
+            fun backgroundPixel(bitmap: Bitmap) = bitmap.getPixel(bitmap.width / 8, bitmap.height / 4)
             fun frame(direction: String, index: Int) {
                 val fraction = index / 4f
                 main { assertEquals(fraction, sheet.progress, .001f) }
                 instrumentation.waitForIdleSync()
                 SystemClock.sleep(80)
-                val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                var screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                if (direction == "open" && index == 0) {
+                    // Composition coordinates can be ready before the activity's launch surface disappears.
+                    val deadline = SystemClock.uptimeMillis() + 5_000
+                    while (backgroundPixel(screenshot) != pageColor && SystemClock.uptimeMillis() < deadline) {
+                        screenshot.recycle()
+                        SystemClock.sleep(100)
+                        screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                    }
+                }
                 try {
-                    File(directory, "$mode-$direction-${index * 25}.png").outputStream().use {
+                    // The upper quarter lies outside the growing artwork at this progress.
+                    if (index <= 1) assertEquals("The page stays visible around the transition surface", pageColor, backgroundPixel(screenshot))
+                    File(directory, "$theme-$mode-$direction-${index * 25}.png").outputStream().use {
                         assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
                     }
                 } finally {
@@ -164,6 +184,12 @@ class PlayerTransitionDeviceTest {
             }
             main { sheet.finishDrag(0f, 730f, cancelled = false) }
             await("Closing must settle at the mini-player") { !sheet.active }
+            main {
+                assertTrue(sheet.beginDrag())
+                sheet.dragBy(-travel / 4f)
+                sheet.finishDrag(0f, 730f, cancelled = true)
+            }
+            await("Cancelling an opening drag returns to the mini-player") { !sheet.active }
         } finally {
             main {
                 standby?.close()

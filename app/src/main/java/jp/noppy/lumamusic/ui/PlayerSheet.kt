@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -231,14 +230,16 @@ internal fun PlayerSheet(
     sound: () -> Unit,
     modifier: Modifier = Modifier,
     onSleepTimer: (() -> Unit)? = null,
+    showVolumeBar: Boolean = true,
 ) {
     val reducedMotion = LocalReducedMotion.current
     SideEffect { sheet.reducedMotion = reducedMotion }
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
     val artwork = track?.artwork ?: playback.artwork ?: track?.artworkThumbnail
-    val miniSurface = MaterialTheme.colorScheme.surface
-    val miniText = MaterialTheme.colorScheme.onSurface
+    val dockColors = dockMatteColors()
+    val miniSurface = dockColors.surface
+    val miniText = dockColors.foreground
     val artworkScene = rememberPlayerArtwork(artwork)
     var panel by rememberSaveable { mutableStateOf("player") }
     val mounted by remember(sheet) { derivedStateOf { sheet.active } }
@@ -250,7 +251,7 @@ internal fun PlayerSheet(
             .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {})
         Box(panelModifier) {
             PlayerScreen(vm, playback, track, favorite, standby, output, sheet::close, sound, sheet, artworkScene,
-                miniSurface, wide, expanded, panel, onSleepTimer) { panel = it }
+                miniSurface, wide, expanded, panel, onSleepTimer, showVolumeBar) { panel = it }
             // The miniature text follows its starting plate before the expanded
             // information and transport become visible. Artwork stays in one layer.
             val presentation = sheet.miniPresentation

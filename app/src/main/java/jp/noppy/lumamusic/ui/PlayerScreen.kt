@@ -96,6 +96,7 @@ internal fun PlayerScreen(
     settled: Boolean,
     panel: String,
     onSleepTimer: (() -> Unit)? = null,
+    showVolumeBar: Boolean = true,
     setPanel: (String) -> Unit
 ) {
     val title = track?.title ?: playback.title
@@ -110,6 +111,9 @@ internal fun PlayerScreen(
     MaterialTheme(colorScheme = playerColors) {
         LiquidBackdropHost(
             Modifier.fillMaxSize(),
+            // The artwork surface grows from the mini-player; the page stays visible around it.
+            capture = settled && panel == "queue",
+            backgroundColor = Color.Transparent,
             content = {
                 PlayerArtworkBackdrop(sheet, artworkScene, title, miniSurface, wide, settled, panel != "player", { presentedArtwork = it }) {
                     detailsHeight.intValue
@@ -256,7 +260,7 @@ internal fun PlayerScreen(
                         val details: @Composable ColumnScope.() -> Unit = {
                             SharedPlayerControls(
                                 vm, playback, track, favorite, compact, outputState.bitPerfectVolumeRestricted,
-                                panel, setPanel, output, sound, favoriteInk,
+                                panel, setPanel, output, sound, favoriteInk, showVolumeBar,
                             )
                             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
                         }
@@ -331,6 +335,7 @@ internal fun SharedPlayerControls(
     output: () -> Unit,
     sound: () -> Unit,
     favoriteInk: PlayerControlInk = PlayerControlInk(),
+    showVolumeBar: Boolean = true,
 ) {
     val title = track?.title ?: playback.title
     val artist = track?.artist ?: playback.artist
@@ -364,7 +369,8 @@ internal fun SharedPlayerControls(
     }
     SeekControls(vm, compact = true, artworkBackdrop = true)
     PlaybackButtons(vm, playback, compact = compact)
-    VolumeControl(bitPerfect = bitPerfect)
+    if (showVolumeBar) VolumeControl(bitPerfect = bitPerfect)
+    else Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         PlayerTool(stringResource(R.string.player_lyrics), Icons.Rounded.Lyrics, panel == "lyrics", compact) { setPanel(if (panel == "lyrics") "player" else "lyrics") }
         PlayerTool(stringResource(R.string.player_output), Icons.Rounded.SpeakerGroup, false, compact, output)

@@ -555,14 +555,14 @@ internal fun TrackRow(
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {
                 DropdownMenuItem(
+                    text = { Text(stringResource(R.string.library_play_next)) },
+                    leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
+                    onClick = { menu = false; vm.enqueue(track, next = true) },
+                )
+                DropdownMenuItem(
                     text = { Text(if (favorite) stringResource(R.string.library_unfavorite) else stringResource(R.string.library_favorite)) },
                     leadingIcon = { Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(20.dp)) },
                     onClick = { menu = false; onFavorite() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_play_next)) },
-                    leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
-                    onClick = { menu = false; vm.enqueue(track, true) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_enqueue)) },

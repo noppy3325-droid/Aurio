@@ -27,6 +27,7 @@ data class Preferences(
     val reducedMotion: Boolean = false,
     val glass: Float = .65f,
     val glassQuality: String = "BALANCED",
+    val showPlayerVolumeBar: Boolean = true,
 )
 data class PlaybackSnapshot(
     val uris: List<String>,
@@ -54,6 +55,7 @@ class SettingsRepository internal constructor(private val store: DataStore<Store
         reducedMotion = p[booleanPreferencesKey("motion")] ?: false,
         glass = p[floatPreferencesKey("glass")] ?: .65f,
         glassQuality = p[stringPreferencesKey("glassQuality")] ?: "BALANCED",
+        showPlayerVolumeBar = p[booleanPreferencesKey("showPlayerVolumeBar")] ?: true,
     ) }
     val soundSettings = store.data.map { p -> runCatching {
         val j = JSONObject(p[stringPreferencesKey("sound")] ?: "{}")

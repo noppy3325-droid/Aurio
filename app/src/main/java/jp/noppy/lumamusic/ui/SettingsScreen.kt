@@ -142,6 +142,10 @@ fun SettingsScreen(
             CraftedDivider()
             LauncherIconPicker()
             CraftedDivider()
+            CraftedSwitchRow(stringResource(R.string.settings_show_player_volume_bar), prefs.showPlayerVolumeBar) {
+                vm.action { vm.settings.boolean("showPlayerVolumeBar", it) }
+            }
+            CraftedDivider()
             CraftedSwitchRow(stringResource(R.string.settings_reduce_motion), prefs.reducedMotion) {
                 vm.action { vm.settings.boolean("motion", it) }
             }
