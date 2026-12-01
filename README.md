@@ -6,7 +6,7 @@
 
 Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v1.9.4 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.4/Aurio-1.9.4.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+[v1.9.5 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.5/Aurio-1.9.5.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 

@@ -368,9 +368,14 @@ internal fun SharedPlayerControls(
         )
     }
     SeekControls(vm, compact = true, artworkBackdrop = true)
+    if (!showVolumeBar) Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
     PlaybackButtons(vm, playback, compact = compact)
     if (showVolumeBar) VolumeControl(bitPerfect = bitPerfect)
-    else Spacer(Modifier.height(8.dp))
+    else {
+        Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), thickness = .5.dp, color = Color.White.copy(alpha = .18f))
+        Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         PlayerTool(stringResource(R.string.player_lyrics), Icons.Rounded.Lyrics, panel == "lyrics", compact) { setPanel(if (panel == "lyrics") "player" else "lyrics") }
         PlayerTool(stringResource(R.string.player_output), Icons.Rounded.SpeakerGroup, false, compact, output)
