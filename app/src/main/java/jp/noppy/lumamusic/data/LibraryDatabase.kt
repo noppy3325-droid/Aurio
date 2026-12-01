@@ -127,6 +127,7 @@ interface LibraryDao {
     suspend fun tracksInFolder(folder: String): List<Track>
     @Query("SELECT * FROM user_tracks") fun userTracks(): Flow<List<UserTrack>>
     @Query("SELECT * FROM user_tracks WHERE uri=:uri") suspend fun userTrack(uri: String): UserTrack?
+    @Query("SELECT lyrics FROM user_tracks WHERE uri=:uri") fun savedLyrics(uri: String): Flow<String?>
     @Query("SELECT * FROM playlists ORDER BY name") fun playlists(): Flow<List<MusicPlaylist>>
     @Query("SELECT * FROM playlist_entries ORDER BY position") fun entries(): Flow<List<PlaylistEntry>>
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_entries WHERE playlistId=:id") suspend fun nextPosition(id: Long): Int

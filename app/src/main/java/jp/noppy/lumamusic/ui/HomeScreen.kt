@@ -199,8 +199,19 @@ private fun HomeShelf(
                         .clickable { vm.browseRecommendation(tracks, index, openPlayer) }
                 ) {
                     Artwork(track.artworkThumbnail ?: track.artwork, track.album, Modifier.fillMaxWidth().aspectRatio(1f), 16)
-                    Text(track.title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions)) }
+                            AurioMenu(menu, { menu = false }) {
+                                EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(track) }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -128,3 +128,4 @@
 "androidx.lifecycle","lifecycle-livedata","2.11.0","Apache License, Version 2.0","https://www.apache.org/licenses/LICENSE-2.0"
 "androidx.lifecycle","lifecycle-livedata-core-ktx","2.11.0","Apache License, Version 2.0","https://www.apache.org/licenses/LICENSE-2.0"
 "androidx.tracing","tracing-ktx","2.0.1","Apache License, Version 2.0","https://www.apache.org/licenses/LICENSE-2.0"
+"net.jthink","jaudiotagger","3.0.1","LGPL-2.1-or-later","https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"

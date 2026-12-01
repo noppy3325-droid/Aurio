@@ -25,6 +25,8 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     val library = app.library
     val settings = app.settings
     val playback = PlaybackController(app, viewModelScope)
+    internal val studio = MutableStateFlow<StudioRoute?>(null)
+    internal val lyricsDrafts = LyricsDraftStore(app)
     internal val updates get() = app.updates
     internal val updateRequested = MutableStateFlow(false)
     internal val updateNotice = updates.state.map { it.noticeVersion }.distinctUntilChanged()
@@ -87,6 +89,7 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     val message = mutableMessage.asStateFlow()
     private val feedbackEvents = Channel<String>(Channel.CONFLATED)
     val feedback = feedbackEvents.receiveAsFlow()
+    internal fun notifyStudio(message: String) { feedbackEvents.trySend(message) }
     init {
         rescan(false)
         viewModelScope.launch {

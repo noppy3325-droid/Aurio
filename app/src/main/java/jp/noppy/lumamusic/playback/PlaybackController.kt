@@ -288,6 +288,33 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
         seek(position, current.mediaId, current.index)
     }
 
+    internal fun editorPosition(uri: String, requirePlaying: Boolean = false): Long? = connectedPlayer()
+        ?.takeIf { it.currentMediaItem?.mediaId == uri && it.duration > 0 && (!requirePlaying || it.isPlaying) }
+        ?.currentPosition
+
+    internal fun editorSeek(uri: String, position: Long): Boolean {
+        val player = connectedPlayer() ?: return false
+        return seek(position, uri, player.currentMediaItemIndex)
+    }
+
+    internal fun toggleEditorTrack(uri: String) {
+        if (connectedPlayer()?.currentMediaItem?.mediaId == uri) toggle()
+    }
+
+    internal fun returnToEditorTrack(track: Track): Boolean {
+        val player = connectedPlayer() ?: return false
+        if (player.currentMediaItem?.mediaId == track.uri) return true
+        if (player.mediaItemCount == 0) return play(listOf(track))
+        val index = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == track.uri }
+            ?: return false
+        return skip(index)
+    }
+
+    internal fun editorTrackIsQueued(uri: String): Boolean {
+        val player = connectedPlayer() ?: return true
+        return (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == uri }
+    }
+
     fun seek(position: Long, expectedMediaId: String?, expectedIndex: Int): Boolean {
         val player = connectedPlayer() ?: return false
         if (!player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||

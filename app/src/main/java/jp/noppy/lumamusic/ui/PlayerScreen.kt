@@ -241,6 +241,9 @@ internal fun PlayerScreen(
                                     PlayerGlassButton(PlayerMenuDots, stringResource(R.string.player_menu), { menu = true },
                                         active = menu, iconSize = 24.dp, ink = menuInk)
                                     AurioMenu(menu, { menu = false }) {
+                                        track?.let { target ->
+                                            EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(target) }
+                                        }
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.player_vinyl_standby)) },
                                             leadingIcon = { Icon(Icons.Rounded.ScreenRotation, null) },
@@ -576,38 +579,43 @@ private fun PlaybackModeButton(
 }
 
 @Composable fun LyricsPanel(vm: LumaViewModel, track: Track?, position: Long, modifier: Modifier = Modifier) {
-    var text by remember(track?.uri) { mutableStateOf("") }
-    var lyricsLoadFailed by remember(track?.uri) { mutableStateOf(false) }
-    var edit by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf("") }
-    LaunchedEffect(track?.uri) { if (track != null) { runCatching { vm.library.lyrics(track) }.onSuccess { text = it; lyricsLoadFailed = false }.onFailure { lyricsLoadFailed = true } } }
+    val (text, lyricsLoadFailed) = rememberTrackLyrics(vm, track)
     val lines = remember(text) { parseLrc(text) }
+    Column(modifier.fillMaxWidth()) {
+        TextButton({ track?.let { vm.studio.value = StudioRoute(it, lyrics = true) } }, enabled = track != null) {
+            Icon(Icons.Rounded.Edit, null)
+            Text(stringResource(R.string.player_lyrics_edit))
+        }
+        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(if (lyricsLoadFailed) R.string.player_lyrics_load_failed else R.string.player_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        else SyncedLyricsList(lines, position, Modifier.weight(1f), seek = vm.playback::seek)
+    }
+}
+
+@Composable
+internal fun rememberTrackLyrics(vm: LumaViewModel, track: Track?): Pair<String, Boolean> = key(track?.uri) {
+    val state by produceState("" to false, track?.embeddedLyrics, track?.externalLyrics, track?.modified) {
+        if (track == null) {
+            value = "" to false
+        } else vm.library.dao.savedLyrics(track.uri).collect { saved ->
+            value = try { (saved ?: vm.library.lyrics(track)) to false }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { "" to true }
+        }
+    }
+    state
+}
+
+@Composable
+internal fun SyncedLyricsList(
+    lines: List<jp.noppy.lumamusic.core.LyricLine>, position: Long, modifier: Modifier,
+    seek: (Long) -> Unit, canSeek: Boolean = true,
+) {
     val current = lines.indexOfLast { (it.timeMs ?: Long.MAX_VALUE) <= position }
     val list = rememberLazyListState()
     val reducedMotion = LocalReducedMotion.current
     LaunchedEffect(current, reducedMotion) { if (current >= 0) { val index = (current - 1).coerceAtLeast(0); if (reducedMotion) list.scrollToItem(index) else list.animateScrollToItem(index) } }
-    Column(modifier.fillMaxWidth()) {
-        TextButton({ draft = text; edit = true }, enabled = track != null) { Icon(Icons.Rounded.Edit, null); Text(stringResource(R.string.player_lyrics_edit)) }
-        if (lines.isEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(stringResource(if (lyricsLoadFailed) R.string.player_lyrics_load_failed else R.string.player_lyrics_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        else LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            itemsIndexed(lines) { index, line -> Text(line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = if (current == index || line.timeMs == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(.35f), modifier = Modifier.fillMaxWidth().clickable(enabled = line.timeMs != null) { line.timeMs?.let(vm.playback::seek) }) }
-        }
-    }
-    if (edit) CraftedDialog(
-        title = stringResource(R.string.player_lyrics_lrc),
-        onDismiss = { edit = false },
-        confirmLabel = stringResource(R.string.player_lyrics_save),
-        onConfirm = {
-            track?.let { selected -> vm.action { vm.library.saveLyrics(selected.uri, draft) } }
-            text = draft
-            edit = false
-        },
-        dismissLabel = stringResource(R.string.player_lyrics_cancel),
-    ) {
-        OutlinedTextField(
-            draft, { draft = it }, Modifier.fillMaxWidth().heightIn(min = 144.dp, max = 300.dp),
-            shape = LumaShapes.Search, placeholder = { Text(stringResource(R.string.player_lyrics_example)) },
-        )
+    LazyColumn(state = list, modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        itemsIndexed(lines) { index, line -> Text(line.text.ifBlank { "♪" }, fontSize = 27.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = if (current == index || line.timeMs == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(.35f), modifier = Modifier.fillMaxWidth().clickable(enabled = canSeek && line.timeMs != null) { line.timeMs?.let(seek) }) }
     }
 }
 

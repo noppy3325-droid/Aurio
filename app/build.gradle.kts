@@ -6,8 +6,8 @@ android {
         applicationId = "jp.noppy.lumamusic"
         minSdk = 29
         targetSdk = 37
-        versionCode = 44
-        versionName = "1.9.5"
+        versionCode = 45
+        versionName = "2.0.0"
         buildConfigField("String", "UPDATE_REPOSITORY", "\"noppy3325-droid/Aurio\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +34,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.documentfile:documentfile:1.1.0")
+    implementation("net.jthink:jaudiotagger:3.0.1")
     implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")

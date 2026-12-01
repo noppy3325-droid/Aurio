@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,6 +61,7 @@ import kotlin.math.roundToInt
     val tracks by vm.tracks.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val users by vm.users.collectAsStateWithLifecycle()
+    val studio by vm.studio.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val entries by vm.entries.collectAsStateWithLifecycle()
     // Position is collected only by seek, lyrics, and mini-player composables.
@@ -179,9 +181,10 @@ import kotlin.math.roundToInt
         val dark = scheme.background == LumaColors.Dark
         val activity = LocalActivity.current
         val view = LocalView.current
-        val displaysPlayer = playerVisible && !showSound && !showSettings && !showUpdate && !standby.active
-        val lightStatusIcons = if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || standby.active
-        val lightNavigationIcons = dark || (displaysPlayer && playerCoversBars) || standby.active
+        val displaysPlayer = playerVisible && studio == null && !showSound && !showSettings && !showUpdate && !standby.active
+        val displaysStandby = standby.active && studio == null
+        val lightStatusIcons = if (displaysPlayer && playerReachesStatusBar) sheet.lightStatusBarIcons else dark || displaysStandby
+        val lightNavigationIcons = dark || (displaysPlayer && playerCoversBars) || displaysStandby
         SideEffect {
             activity?.window?.let { window ->
                 WindowCompat.getInsetsController(window, view).apply {
@@ -331,6 +334,15 @@ import kotlin.math.roundToInt
                     AudioOutputPanel(output, selected, playback.playing, vm::selectOutput) { showOutput = false }
                 }
                 if (showSleepTimer) SleepTimerSheet(vm.playback) { showSleepTimer = false }
+                studio?.let { route ->
+                    key(route.track.uri) {
+                        Surface(Modifier.matchParentSize().pointerInput(Unit) {
+                            awaitPointerEventScope { while (true) awaitPointerEvent() }
+                        }, color = scheme.background) {
+                            StudioScreen(vm, route) { vm.studio.value = null }
+                        }
+                    }
+                }
                 val error = message ?: playback.error ?: scan.message.takeIf { !scan.running }
                 if (error != null) {
                     var dismissed by remember(error) { mutableStateOf(false) }

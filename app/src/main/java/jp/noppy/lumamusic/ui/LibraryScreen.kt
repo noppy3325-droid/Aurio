@@ -554,6 +554,7 @@ internal fun TrackRow(
         Box {
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {
+                EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(track) }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_play_next)) },
                     leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },

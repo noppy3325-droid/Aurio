@@ -168,8 +168,7 @@ internal fun VinylStandbyScreen(
 
 @Composable
 private fun StandbyLyric(vm: LumaViewModel, track: Track?, live: State<PlaybackUi>) {
-    var lyrics by remember(track?.uri) { mutableStateOf("") }
-    LaunchedEffect(track?.uri) { if (track != null) lyrics = runCatching { vm.library.lyrics(track) }.getOrDefault("") }
+    val (lyrics) = rememberTrackLyrics(vm, track)
     val lines = remember(lyrics) { parseLrc(lyrics) }
     val position = live.value.position
     val line = lines.lastOrNull { (it.timeMs ?: Long.MAX_VALUE) <= position } ?: lines.firstOrNull()

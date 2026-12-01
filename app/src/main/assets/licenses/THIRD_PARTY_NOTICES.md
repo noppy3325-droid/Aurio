@@ -12,6 +12,7 @@
 | AndroidX DataStore | 1.3.0 | Apache-2.0 |
 | AndroidX WorkManager | 2.12.0 | Apache-2.0 |
 | Gson | 2.11.0 | Apache-2.0 |
+| JAudioTagger | 3.0.1 | LGPL-2.1-or-later |
 | AndroidX DocumentFile | 1.1.0 | Apache-2.0 |
 | AndroidX Palette | 1.1.0 | Apache-2.0 |
 | Material Icons Extended | 1.7.8 | Apache-2.0 |
@@ -31,8 +32,12 @@ AndroidXとKotlinはそれぞれの著作権者、CoilはCoil Contributors、Gua
 - [AndroidX source](https://android.googlesource.com/platform/frameworks/support/)
 - [Media3 source](https://github.com/androidx/media)
 - [Coil source/license](https://github.com/coil-kt/coil/blob/main/LICENSE.txt)
+- [JAudioTagger 3.0.1 source archive](https://repo.maven.apache.org/maven2/net/jthink/jaudiotagger/3.0.1/jaudiotagger-3.0.1-sources.jar)
+- [GNU Lesser General Public License 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html)
 - [Backdrop source/license](https://github.com/Kyant0/AndroidLiquidGlass/tree/2.0.1)
 - [Kotlin source/license](https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt)
+
+JAudioTagger 3.0.1 is included unmodified. The LGPL 2.1 text is in this folder. The library source is available alongside the APK in GitHub Releases. The Aurio source and instructions for rebuilding with a substitute JAR are available in the repository.
 
 完全な依存関係ツリーは `gradlew :app:dependencies --configuration debugRuntimeClasspath` で再現できます。
 

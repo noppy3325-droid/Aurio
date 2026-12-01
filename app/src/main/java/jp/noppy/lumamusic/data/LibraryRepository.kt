@@ -41,6 +41,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
     val userTracks = dao.userTracks()
     val playlists = dao.playlists()
     val entries = dao.entries()
+    internal val tagStudio = TagStudioStore(context)
     private val scanMutex = Mutex()
     private val detailLocks = ConcurrentHashMap<String, Mutex>()
     private val detailSlots = Semaphore(2)
@@ -54,9 +55,12 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
 
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val resolver = context.contentResolver
+            val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            try { resolver.takePersistableUriPermission(uri, read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            catch (_: SecurityException) { resolver.takePersistableUriPermission(uri, read) }
             val root = DocumentFile.fromTreeUri(context, uri) ?: error(context.localizedText(R.string.folder_open_failed))
-            dao.folder(MusicFolder(uri.toString(), root.name ?: "音楽フォルダー"))
+            scanMutex.withLock { dao.folder(MusicFolder(uri.toString(), root.name ?: "音楽フォルダー")) }
             rescan()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -69,7 +73,13 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
         cancelScan()
         scanMutex.withLock {
             db.withTransaction { dao.deleteAnalysisForFolder(folder.uri); dao.clearRefs(folder.uri); dao.deleteFolder(folder.uri) }
-            runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(folder.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val uri = Uri.parse(folder.uri)
+            val resolver = context.contentResolver
+            resolver.persistedUriPermissions.firstOrNull { it.uri == uri }?.let { grant ->
+                val flags = (if (grant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                    (if (grant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                if (flags != 0) runCatching { resolver.releasePersistableUriPermission(uri, flags) }
+            }
         }
     }
 
@@ -277,7 +287,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                 try {
                     retriever.setDataSource(context, Uri.parse(uri))
                     retriever.embeddedPicture?.let { bytes ->
-                        val key = UUID.nameUUIDFromBytes("$uri|${track.size}|${track.modified}".toByteArray()).toString()
+                        val key = "${UUID.nameUUIDFromBytes(uri.toByteArray())}-${UUID.nameUUIDFromBytes(bytes)}"
                         val full = File(context.cacheDir, "art/$key.image"); full.parentFile?.mkdirs()
                         if (!full.exists()) full.writeBytes(bytes)
                         val thumb = File(context.cacheDir, "art/$key.jpg")
@@ -308,7 +318,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
                     if (format.containsKey("bits-per-sample")) bits = format.getInteger("bits-per-sample").takeIf { it > 0 }
                     if (bits == null && mime == "audio/raw" && format.containsKey(MediaFormat.KEY_PCM_ENCODING)) bits = when (format.getInteger(MediaFormat.KEY_PCM_ENCODING)) { 2 -> 16; 3 -> 8; 21 -> 24; 22, 4 -> 32; else -> null }; break
                 } } catch (e: Exception) { if (e is CancellationException) throw e; Log.w("LumaScan", "Technical format unavailable for $uri", e) } finally { extractor.release() }
-                dao.details(uri, track.modified, track.size, art, thumbnail, tagInfo?.lyrics, bits, rate, channels, mime, "READY")
+                dao.details(uri, track.modified, track.size, art, thumbnail, tagInfo?.lyrics ?: track.embeddedLyrics, bits, rate, channels, mime, "READY")
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w("LumaScan", "Stage C failed for $uri", e)
@@ -320,8 +330,99 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
     }
     suspend fun ensureArtwork(uri: String): Track? = ensureDetails(uri)
 
+    internal suspend fun saveTrackTags(
+        track: Track, snapshot: TagSnapshot, values: Map<org.jaudiotagger.tag.FieldKey, String>,
+        artwork: TagArtworkEdit, checkPlayback: suspend () -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            lock(track.uri).withLock {
+                val current = requireNotNull(dao.track(track.uri))
+                val uri = Uri.parse(track.uri)
+                tagStudio.write(uri, snapshot, values, artwork, checkPlayback) { length, modified, embedded ->
+                    val fileName = DocumentsContract.getDocumentId(uri).substringAfterLast('/').substringAfter(':').substringBeforeLast('.')
+                    val updated = readBasic(current.copy(title = fileName)).copy(
+                        size = length, modified = modified, detailState = "PENDING", embeddedLyrics = embedded,
+                    )
+                    dao.upsertTracks(listOf(updated))
+                }
+            }
+        }
+        ensureDetails(track.uri)
+    }
+
     suspend fun toggleFavorite(uri: String) = db.withTransaction { val previous = dao.userTrack(uri) ?: UserTrack(uri); dao.userTrack(previous.copy(favorite = !previous.favorite)) }
     suspend fun saveLyrics(uri: String, text: String) = db.withTransaction { val previous = dao.userTrack(uri) ?: UserTrack(uri); dao.userTrack(previous.copy(lyrics = text)) }
+
+    internal suspend fun embeddedLyrics(track: Track): String = withContext(Dispatchers.IO) {
+        val detailed = ensureDetails(track.uri) ?: track
+        detailed.embeddedLyrics?.let { return@withContext it }
+        val uri = Uri.parse(track.uri)
+        if (tagStudio.extension(uri) == null) return@withContext ""
+        tagStudio.read(uri).values[org.jaudiotagger.tag.FieldKey.LYRICS].orEmpty()
+    }
+
+    internal suspend fun lyricsSidecarExists(track: Track): Boolean = withContext(Dispatchers.IO) {
+        val (parent, name) = lyricsSidecarLocation(track)
+        findLyricsSidecar(parent, name) != null
+    }
+
+    internal suspend fun saveLyricsBesideTrack(track: Track, text: String, overwrite: Boolean) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val (parent, name) = lyricsSidecarLocation(track)
+            val existing = findLyricsSidecar(parent, name)
+            check(existing == null || overwrite)
+            val resolver = context.contentResolver
+            val suffix = UUID.randomUUID().toString()
+            withContext(NonCancellable) {
+                val staged = requireNotNull(DocumentsContract.createDocument(resolver, parent, "application/octet-stream", "Aurio-$suffix.tmp"))
+                var backup: Uri? = null
+                var result: Uri? = null
+                try {
+                    requireNotNull(resolver.openOutputStream(staged, "wt")).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    check(resolver.openInputStream(staged)?.bufferedReader()?.use { it.readText() } == text)
+                    if (existing != null) {
+                        backup = requireNotNull(DocumentsContract.renameDocument(resolver, Uri.parse(existing.uri), "$name.backup-$suffix"))
+                    }
+                    val targetName = existing?.name ?: name
+                    result = requireNotNull(DocumentsContract.renameDocument(resolver, staged, targetName))
+                    check(findLyricsSidecar(parent, targetName)?.uri == result.toString())
+                    db.withTransaction {
+                        dao.externalLyrics(track.uri, result.toString())
+                        val previous = dao.userTrack(track.uri) ?: UserTrack(track.uri)
+                        dao.userTrack(previous.copy(lyrics = text))
+                    }
+                } catch (error: Exception) {
+                    runCatching { DocumentsContract.deleteDocument(resolver, result ?: staged) }
+                    if (backup != null && existing != null) {
+                        runCatching { DocumentsContract.renameDocument(resolver, backup, existing.name) }
+                    }
+                    throw error
+                }
+                backup?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+                Unit
+            }
+        }
+    }
+
+    private fun lyricsSidecarLocation(track: Track): Pair<Uri, String> {
+        val uri = Uri.parse(track.uri)
+        require(uri.authority == "com.android.externalstorage.documents" && DocumentsContract.isTreeUri(uri))
+        val id = DocumentsContract.getDocumentId(uri)
+        val parentId = if ('/' in id) id.substringBeforeLast('/') else id.substringBefore(':') + ":"
+        val stem = id.substringAfterLast('/').substringAfter(':').substringBeforeLast('.')
+        return DocumentsContract.buildDocumentUriUsingTree(uri, parentId) to "$stem.lrc"
+    }
+
+    private suspend fun findLyricsSidecar(parent: Uri, name: String): Node? {
+        var matched: Node? = null
+        eachChild(parent, AtomicLong()) {
+            if (it.name.equals(name, ignoreCase = true)) {
+                check(it.mime != DocumentsContract.Document.MIME_TYPE_DIR && matched == null)
+                matched = it
+            }
+        }
+        return matched
+    }
     suspend fun lyrics(track: Track): String = withContext(Dispatchers.IO) {
         dao.userTrack(track.uri)?.lyrics?.let { return@withContext it }
         val detailed = ensureDetails(track.uri) ?: track
