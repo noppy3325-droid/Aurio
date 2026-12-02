@@ -17,9 +17,11 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ScanBenchmarkTest {
+    private val provider: Uri
+        get() = Uri.parse("content://${InstrumentationRegistry.getInstrumentation().context.packageName}.bench")
+
     @Test fun discoveryPrecedesMetadataAndUnchangedScanDoesNotOpenFiles() = runBlocking {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
-        val provider=Uri.parse("content://jp.noppy.lumamusic.test.bench")
         fun configure(count:Int=32, deny:Boolean=false, sizeExtra:Long=0, sidecar:Boolean=false) { ctx.contentResolver.call(provider,"configure",null,Bundle().apply { putInt("count",count); putLong("delay",40); putLong("sizeExtra",sizeExtra); putBoolean("deny",deny);putBoolean("sidecar",sidecar) }) }
         fun reset() { ctx.contentResolver.call(provider,"reset",null,null) }
         val db=Room.inMemoryDatabaseBuilder(ctx,LibraryDatabase::class.java).build()
@@ -72,11 +74,11 @@ class ScanBenchmarkTest {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val db=androidx.room.Room.inMemoryDatabaseBuilder(ctx,jp.noppy.lumamusic.data.LibraryDatabase::class.java).build()
         val library=jp.noppy.lumamusic.data.LibraryRepository(ctx,db)
-        val uri=DocumentsContract.buildTreeDocumentUri("jp.noppy.lumamusic.test.bench","root")
+        val uri=DocumentsContract.buildTreeDocumentUri(checkNotNull(provider.authority), "root")
         val folder=MusicFolder(uri.toString(),"Benchmark synthetic 200 WAV")
         library.dao.folder(folder)
         repeat(2) { run ->
-            ctx.contentResolver.call(Uri.parse("content://jp.noppy.lumamusic.test.bench"),"reset",null,null)
+            ctx.contentResolver.call(provider,"reset",null,null)
             val start=SystemClock.elapsedRealtime()
             val first=async { library.tracks.first { it.any { t -> t.uri.startsWith(uri.toString()) } }; SystemClock.elapsedRealtime()-start }
             library.rescan()
@@ -84,7 +86,7 @@ class ScanBenchmarkTest {
             val rows=library.dao.tracksInFolder(uri.toString())
             if (rows.size != 200) { first.cancel(); fail("Expected 200 synthetic rows; actual=${rows.size}; scan=${library.scan.value}") }
             val initial=withTimeout(60000) { first.await() }
-            val counts=ctx.contentResolver.call(Uri.parse("content://jp.noppy.lumamusic.test.bench"),"counts",null,null)!!
+            val counts=ctx.contentResolver.call(provider,"counts",null,null)!!
             val record="run=$run count=${rows.size} firstMs=$initial totalMs=$elapsed queries=${counts.getInt("queries")} opens=${counts.getInt("opens")}"
             android.util.Log.i("LumaScanBenchmark",record)
             assertEquals(200, rows.size)

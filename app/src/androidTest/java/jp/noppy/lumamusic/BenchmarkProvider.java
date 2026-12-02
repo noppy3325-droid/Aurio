@@ -48,8 +48,8 @@ public final class BenchmarkProvider extends ContentProvider {
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot create synthetic WAV fixture", failure);
         }
-        Uri tree = DocumentsContract.buildTreeDocumentUri("jp.noppy.lumamusic.test.bench", "root");
-        getContext().grantUriPermission("jp.noppy.lumamusic", tree,
+        Uri tree = DocumentsContract.buildTreeDocumentUri(getContext().getPackageName() + ".bench", "root");
+        getContext().grantUriPermission(BuildConfig.APPLICATION_ID, tree,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         return true;
     }

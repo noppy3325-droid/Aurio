@@ -68,3 +68,22 @@ JVMで同曲・同時刻の別記録、日境界、タイムゾーン変更に�
 端末用の隔離パッケージで、監査対応のタグ・LRC中断と復旧を含む14件の試験が成功した。ホーム・履歴・設定・編集セッション・再生キューを含む5件も成功した。棚末尾の修正後にホーム・履歴・タグ復旧・LRC復旧を再実行し、5件合格した。別の共通回帰セットは5件のうち4件合格、統合試験1件失敗。最終候補で統合試験を再実行し、修正前と同じドックの箇所で失敗した。ライブラリ末尾とドックの症状は今回の範囲外のため、該当箇所の製品コードの追加修正をしていない。 [棚末尾の修正後の端末試験](release/verification/v2.0.0-home-history/boundary-device.log) · [最終候補の共通回帰](release/verification/v2.0.0-home-history/final-smoke-device.log)
 
 USB DAC・Bluetooth、署名付き候補の実更新、故障注入していない残りの復旧分岐には判定を出していない。今回の作業だけで安定版合格とは扱わない。公開リリース、タグ、リモートには変更を加えていない。 [端末試験](release/verification/v2.0.0-home-history/candidate-device.log) · [復旧と再生の端末試験](release/verification/v2.0.0-home-history/audit-device.log) · [修正後の共通回帰](release/verification/v2.0.0-home-history/smoke-device.log) · [修正前の共通回帰](release/verification/v2.0.0-home-history/baseline-smoke-device.log) · [ビルド](release/verification/v2.0.0-home-history/build.log) · [Lint](release/verification/v2.0.0-home-history/lint-release.txt)
+
+## 最終再試験（2026年12月2日）
+
+基準は `8eb54ab`、versionName `2.0.0`、versionCode `45`。この再試験の変更はAndroidテスト4ファイルに限る。製品コードと署名付き候補のSHA-256は上記と同じ。
+
+| 再試験の対象 | 結果と対処 |
+| --- | --- |
+| R-03 ライブラリ末尾とタブ切替 | PASS。スクロール後は仕様どおりタブが丸ボタンに縮む。従来のテストはこの状態で検索タブを探していた。丸ボタンからの展開を確認し、検索へのドラッグとライブラリに戻るドラッグを両方実行した。最後の曲の三点メニューも実際に開いた。 |
+| R-03 再生画面と設定 | PASS。最初の再試行は設定の戻るボタンを旧名称で探して停止した。共通ヘッダーの現在のラベルで操作し、ライブラリに戻ることを確認した。明暗テーマ、シーク、キュー、歌詞、出力診断、横置きスタンバイ、45秒のスタンバイ連続再生を含め、統合試験を最後まで実行した。 |
+| 全曲シャッフル | PASS。端末のUSB操作制約に依存せず、アプリ内の実際のタッチ処理へ入力した。タップ、押しながらの移動、3秒未満の指離しで再生が始まらず、3秒の長押しで指を離す前に再生要求が届くことと、その後の再生画面を確認した。 |
+| テスト用データの提供元 | PASS。通常版と隔離版が同じ識別子を使い、エミュレーターで同時にインストールできなかった。各テストパッケージの識別子と対象アプリに合わせて分離した。両版を同時にインストールし、合成音源200曲の再スキャンでは音源ファイルを開かなかった。 |
+| R-01・R-02 ビルドと単体テスト | PASS。Debug、AndroidTest、Releaseのビルド成功。JVMテストは再実行で145件合格、エラー・失敗・スキップ0件。Release Lintはエラー0件、警告85件。R-06は製品差分なしを確認。 |
+| R-05 と追加端末試験 | 実行した試験はPASS。Xiaomi 14T（API 36）の隔離版で計26件。タグ書き戻し、歌詞復旧、曲頭、スリープタイマー、統合試験、ホーム・履歴・タイトル表示を含む。エミュレーター（API 37）で計23件。ライブラリと履歴の移行、音質、再生、キュー、更新の延期と権限、署名付きAPKの同版再インストール拒否、上書き更新を含む。 |
+| 署名付き1.9.5からの上書き | PASS。検証用エミュレーターで `44 → 45` を実際にインストールし、曲、お気に入り、編集済み歌詞、履歴、プレイリスト、設定、フォルダー権限2件を引き継いだ。Xiaomiの通常版は更新していない。 |
+| 署名と先行版からの更新 | Build Tools 36.0.0で署名と配布用メタデータはPASS。37.0.0は署名情報の出力形式が変わり、配布スクリプトの文字列検査が誤判定する。同一証明書のSHA-256を両ツールで確認した。先行版 `45 → 45` の配布チェックはFAIL。先行版への更新を配信するには45を超える内部版番号が必要。 |
+
+Xiaomiとエミュレーターで実行した最終セットに失敗は残っていない。USB DAC、Bluetooth機器の実切替、GitHubから取得したAPKをアプリ内のインストール画面経由で入れる操作は引き続き未検証。2.0.0先行版からの更新条件も満たしていないため、安定版の公開判定は保留。
+
+[実機の統合試験ログ](release/verification/v2.0.0-final-qa/final-qa-smoke-phone-rerun.log) · [実機の追加試験](release/verification/v2.0.0-final-qa/final-qa-secondary-phone.log) · [エミュレーターの追加試験](release/verification/v2.0.0-final-qa/final-qa-secondary-emulator-rerun.log) · [署名付きAPKの上書き試験](release/verification/v2.0.0-final-qa/final-qa-upgrade-check.log) · [ライブラリ末尾](release/verification/v2.0.0-final-qa/22-final-library-row.png) · [タブのドラッグ](release/verification/v2.0.0-final-qa/19-bottom-navigation-drag.png) · [横置きスタンバイ](release/verification/v2.0.0-final-qa/14-standby-landscape.png)

@@ -141,11 +141,24 @@ class UiSmokeTest {
     }
 
     private fun frameStats(reset: Boolean = false) {
-        val command = "dumpsys gfxinfo jp.noppy.lumamusic" + if (reset) " reset" else ""
+        val command = "dumpsys gfxinfo ${context.packageName}" + if (reset) " reset" else ""
         val stats = android.os.ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand(command),
         ).bufferedReader().use { it.readText() }
         if (!reset) File(context.getExternalFilesDir(null), "v51-gesture-frame-stats.txt").writeText(stats)
+    }
+
+    private fun tap(activity: Activity, bounds: android.graphics.Rect) = main {
+        val origin = IntArray(2).also(activity.window.decorView::getLocationOnScreen)
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(
+                down, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX() - origin[0], bounds.exactCenterY() - origin[1], 0,
+            )
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { activity.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
     }
 
     private fun swipe(
@@ -804,10 +817,7 @@ class UiSmokeTest {
                 val origin = IntArray(2).also(windowView::getLocationOnScreen)
                 val x = (shuffleBounds.exactCenterX() - origin[0]) / windowView.width
                 val y = (shuffleBounds.exactCenterY() - origin[1]) / windowView.height
-                // Let Android deliver one tap. A sequence of synchronous moves can outlast
-                // the hold threshold on a software-rendered emulator.
-                val tap = "input tap ${shuffleBounds.centerX()} ${shuffleBounds.centerY()}"
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(tap)).use { it.readBytes() }
+                tap(activity, shuffleBounds)
                 instrumentation.waitForIdleSync()
                 assertFalse(textPresent("プレイヤーを閉じる"))
                 main { assertFalse(player.shuffleModeEnabled) }
@@ -937,6 +947,9 @@ class UiSmokeTest {
                 }
             }
             if (InstrumentationRegistry.getArguments().getString("craftedProofOnly") == "true") return@runBlocking
+            eventually("the library is active before testing the final row") {
+                textPresent("楽曲") && !textPresent("プレイヤーを閉じる")
+            }
             val lastTrack = tracks.first()
             val lastRowIndex = app.library.tracks.first().size // The count and actions share item zero.
             val scrollToPosition = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_TO_POSITION.id
@@ -964,17 +977,7 @@ class UiSmokeTest {
                 assertTrue("final row overflow sits above the mini player", bounds(bottomMenu).bottom <= bounds(miniArt).top - clearance)
             }
             screenshot("22-final-library-row")
-            val menuPoint = bounds(bottomMenu)
-            val decor = activity.window.decorView
-            val decorOrigin = IntArray(2)
-            main { decor.getLocationOnScreen(decorOrigin) }
-            val tapTime = SystemClock.uptimeMillis()
-            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                val event = MotionEvent.obtain(tapTime, SystemClock.uptimeMillis(), action,
-                    (menuPoint.centerX() - decorOrigin[0]).toFloat(), (menuPoint.centerY() - decorOrigin[1]).toFloat(), 0)
-                event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
-                try { main { activity.dispatchTouchEvent(event) } } finally { event.recycle() }
-            }
+            tap(activity, bounds(bottomMenu))
             eventually("final row menu actions are available") { textPresent("次に再生") }
             assertTrue(instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
             eventually("final row menu is dismissed") { !textPresent("次に再生") && textPresent(lastTrack.title) }
@@ -988,20 +991,23 @@ class UiSmokeTest {
                 nodes().any { it.text?.toString() == top.title && bounds(it).centerY() < windowView.height / 2 }
             }
             assertTrue("library scroll dispatches", verticalScroller()?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true)
-            Thread.sleep(800)
+            eventually("scrolling compacts the dock before dragging between tabs") { expandButtonBounds() != null }
             screenshot("02-library-scroll-glass")
+            click("タブを表示")
+            eventually("both dock tabs are visible before the drag") {
+                expandButtonBounds() == null && tabSelected("ライブラリ") && dockBounds("検索") != null
+            }
 
             frameStats(reset = true)
-            fun dockTabBounds(label: String) = nodes()
-                .filter { it.text?.toString() == label || it.contentDescription?.toString() == label }
-                .map(::bounds)
-                .maxByOrNull { it.centerY() } ?: error("Missing dock tab: $label")
             val dockView = activity.window.decorView
             fun dragDockTab(from: String, to: String, frame: String? = null) {
-                val source = dockTabBounds(from)
-                val destination = dockTabBounds(to)
-                val y = source.centerY().toFloat() / dockView.height
-                swipe(activity, source.centerX().toFloat() / dockView.width, y, destination.centerX().toFloat() / dockView.width, y, 500, frame)
+                val source = checkNotNull(dockBounds(from)) { "Missing dock tab: $from" }
+                val destination = checkNotNull(dockBounds(to)) { "Missing dock tab: $to" }
+                val origin = IntArray(2).also(dockView::getLocationOnScreen)
+                val y = (source.exactCenterY() - origin[1]) / dockView.height
+                val fromX = (source.exactCenterX() - origin[0]) / dockView.width
+                val toX = (destination.exactCenterX() - origin[0]) / dockView.width
+                swipe(activity, fromX, y, toX, y, 500, frame)
             }
             dragDockTab("ライブラリ", "検索", "19-bottom-navigation-drag")
             eventually("dragging the bottom navigation moves to search") { tabSelected("検索") }
@@ -1150,7 +1156,10 @@ class UiSmokeTest {
             app.settings.text("theme", "dark")
             Thread.sleep(1000)
             screenshot("10-settings-dark")
-            click("ライブラリに戻る")
+            click(context.getString(R.string.settings_back))
+            eventually("the settings back button returns to Library") {
+                tabSelected("ライブラリ") && textPresent("楽曲")
+            }
             screenshot("11-library-dark")
             click(top.title)
             screenshot("12-player-dark")
