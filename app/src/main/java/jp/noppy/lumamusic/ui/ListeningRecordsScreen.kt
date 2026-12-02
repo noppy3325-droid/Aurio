@@ -1,5 +1,9 @@
 package jp.noppy.lumamusic.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -27,13 +32,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.core.content.ContextCompat
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.data.MusicPlaylist
 import jp.noppy.lumamusic.data.PlayHistory
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.playback.PlaybackUi
-import java.text.DateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import android.text.format.DateFormat as AndroidDateFormat
 
 internal enum class RecordsTab(@StringRes val label: Int) {
     Summary(R.string.records_summary),
@@ -60,7 +71,16 @@ internal fun ListeningRecordsScreen(
     var sortByTime by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
-    val date = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale) }
+    val calendar = if (tab == RecordsTab.History) rememberHistoryCalendar() else null
+    val historyDays = remember(history, calendar?.zone) {
+        calendar?.let { groupHistoryByDay(history, it.zone) }.orEmpty()
+    }
+    val clock = remember(locale, calendar?.hour24) {
+        historyDateFormatter(if (calendar?.hour24 == true) "Hm" else "hm", locale)
+    }
+    val shortDate = remember(locale) { historyDateFormatter("MMMd", locale) }
+    val weekdayDate = remember(locale) { historyDateFormatter("MMMEd", locale) }
+    val fullDate = remember(locale) { historyDateFormatter("yMMMEd", locale) }
     val colors = MaterialTheme.colorScheme
     val ranking = if (sortByTime) overview.longestListened else overview.mostPlayed
     val rankStyle = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
@@ -98,21 +118,31 @@ internal fun ListeningRecordsScreen(
             contentPadding = libraryListPadding(bottomPadding + LumaSpacing.Medium, top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(LumaSpacing.Small),
         ) {
-            if (tab == RecordsTab.History) {
+            if (calendar != null) {
                 if (history.isEmpty()) item(key = "history-empty") {
                     val message = if (hasHistory) R.string.records_history_library_empty else R.string.records_history_empty
                     RecordsEmpty(stringResource(message))
                 }
-                items(history, key = { it.first.id }, contentType = { "history" }) { (entry, track) ->
-                    Column {
-                        Text(
-                            date.format(Date(entry.playedAt)),
-                            Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onSurfaceVariant,
-                        )
+                historyDays.forEachIndexed { index, group ->
+                    item(key = "history-day:${group.date}", contentType = "history-heading") {
+                        val day = group.date
+                        val label = if (day == null) stringResource(R.string.records_history_unknown_date) else when (historyDateLabel(day, calendar.today)) {
+                            HistoryDateLabel.TODAY -> stringResource(R.string.records_history_today, shortDate.format(day))
+                            HistoryDateLabel.YESTERDAY -> stringResource(R.string.records_history_yesterday,
+                                if (day.year == calendar.today.year) shortDate.format(day) else fullDate.format(day))
+                            HistoryDateLabel.THIS_YEAR -> weekdayDate.format(day)
+                            HistoryDateLabel.OTHER_YEAR -> fullDate.format(day)
+                        }
+                        Text(label, Modifier.padding(start = 4.dp, top = if (index == 0) 0.dp else 12.dp)
+                            .semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+                    }
+                    items(group.entries, key = { it.first.id }, contentType = { "history" }) { (entry, track) ->
+                        val time = entry.playedAt.takeIf { it > 0 }?.let {
+                            clock.format(Instant.ofEpochMilli(it).atZone(calendar.zone))
+                        }
                         TrackRow(track, track.uri in favorites, { vm.browseTrack(listOf(track), 0, play) },
-                            { vm.favorite(track.uri) }, vm, playlists, playback.mediaId == track.uri, playback.playing)
+                            { vm.favorite(track.uri) }, vm, playlists, playback.mediaId == track.uri, playback.playing,
+                            historyTime = time)
                     }
                 }
             } else {
@@ -163,6 +193,35 @@ internal fun ListeningRecordsScreen(
         destructive = true,
     ) { Text(stringResource(R.string.records_clear_warning)) }
 }
+
+private data class HistoryCalendar(val zone: ZoneId, val today: LocalDate, val hour24: Boolean)
+
+@Composable
+private fun rememberHistoryCalendar(): HistoryCalendar {
+    val context = LocalContext.current
+    fun current(): HistoryCalendar {
+        val zone = ZoneId.systemDefault()
+        return HistoryCalendar(zone, LocalDate.now(zone), AndroidDateFormat.is24HourFormat(context))
+    }
+    var calendar by remember(context) { mutableStateOf(current()) }
+    LifecycleResumeEffect(context) {
+        val updates = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { calendar = current() }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, updates, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        calendar = current()
+        onPauseOrDispose { context.unregisterReceiver(updates) }
+    }
+    return calendar
+}
+
+private fun historyDateFormatter(skeleton: String, locale: Locale): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, skeleton), locale)
 
 @Composable
 private fun RecordsChoices(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

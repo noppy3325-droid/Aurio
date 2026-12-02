@@ -35,6 +35,8 @@ internal sealed interface TagArtworkEdit {
 }
 
 internal class TagStudioException(val messageId: Int, cause: Throwable? = null) : Exception(cause)
+internal enum class TagRecovery { NONE, RECONCILE, RESTORE, UNAVAILABLE }
+private data class TagWriteRecord(val id: String, val uri: String, val original: String, val edited: String, val writing: Boolean)
 
 internal val editableFields = listOf(
     FieldKey.TITLE, FieldKey.ARTIST, FieldKey.ALBUM, FieldKey.ALBUM_ARTIST,
@@ -74,7 +76,7 @@ internal class TagStudioStore(private val context: Context) {
     fun read(uri: Uri): TagSnapshot {
         val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
         TagOptionSingleton.getInstance().isAndroid = true
-        if (recoveryFile(uri, extension).exists()) throw TagStudioException(R.string.studio_tag_recovery_failed)
+        if (recovery(uri) != TagRecovery.NONE) throw TagStudioException(R.string.studio_tag_recovery_failed)
         val working = File.createTempFile("track-tags-", ".$extension", context.cacheDir)
         return try {
             copyFrom(uri, working)
@@ -86,17 +88,28 @@ internal class TagStudioStore(private val context: Context) {
     suspend fun write(
         uri: Uri, snapshot: TagSnapshot, values: Map<FieldKey, String>, artwork: TagArtworkEdit,
         checkPlayback: suspend () -> Unit, publish: suspend (Long, Long, String?) -> Unit,
+        commit: (suspend (suspend () -> Unit) -> Unit)? = null,
     ) {
         val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
         if (!canWrite(uri)) throw TagStudioException(R.string.studio_tag_access)
         checkPlayback()
         val backup = recoveryFile(uri, extension)
-        if (backup.exists()) throw TagStudioException(R.string.studio_tag_recovery_failed)
-        val original = File.createTempFile("track-source-", ".$extension", context.cacheDir)
+        val journal = journal(backup)
+        if (recovery(uri) != TagRecovery.NONE) throw TagStudioException(R.string.studio_tag_recovery_failed)
+        val length = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
+        if (length > context.filesDir.usableSpace / 2) throw TagStudioException(R.string.studio_tag_storage)
+        check(backup.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        val original = File(backup.path + ".pending")
         val working = File.createTempFile("track-tags-", ".$extension", context.cacheDir)
         try {
             TagOptionSingleton.getInstance().isAndroid = true
-            copyFrom(uri, original)
+            requireNotNull(resolver.openInputStream(uri)).use { input ->
+                original.outputStream().use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
             if (original.digest() != snapshot.sourceDigest) throw TagStudioException(R.string.studio_tag_external_change)
             original.copyTo(working, overwrite = true)
             val audio = readTagFile(working)
@@ -116,23 +129,18 @@ internal class TagStudioStore(private val context: Context) {
             val resultDigest = working.digest()
             val embedded = parsed?.getFirst(FieldKey.LYRICS)?.ifEmpty { null }
 
-            check(uriDigest(uri) == snapshot.sourceDigest) { "Track changed while staging" }
-            checkPlayback()
-            withContext(NonCancellable) {
+            val writeBack: suspend () -> Unit = { withContext(NonCancellable) {
                 // A verified original is kept beyond the cache lifetime until the write finishes.
-                backup.parentFile?.mkdirs()
-                val pending = File(backup.parentFile, "${backup.name}.pending")
-                try {
-                    pending.outputStream().use { output ->
-                        original.inputStream().use { it.copyTo(output) }
-                        output.fd.sync()
-                    }
-                    check(pending.renameTo(backup))
-                } finally { pending.delete() }
+                check(uriDigest(uri) == snapshot.sourceDigest) { "Track changed while staging" }
+                checkPlayback()
+                val record = TagWriteRecord(UUID.randomUUID().toString(), uri.toString(), snapshot.sourceDigest, resultDigest, false)
+                journal.write(record)
+                check(original.renameTo(backup))
                 var touched = false
                 try {
                     check(uriDigest(uri) == snapshot.sourceDigest) { "Track changed before writing" }
                     checkPlayback()
+                    journal.write(record.copy(writing = true))
                     writeTo(uri, working) { touched = true }
                     check(uriDigest(uri) == resultDigest)
                     val modified = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
@@ -141,18 +149,24 @@ internal class TagStudioStore(private val context: Context) {
                 } catch (error: Exception) {
                     if (touched) {
                         try {
-                            writeTo(uri, backup) {}
+                            val current = uriDigest(uri)
+                            if (current != snapshot.sourceDigest) {
+                                // An unrecognized file could include an external edit. Preserve it for explicit recovery.
+                                check(current == resultDigest && backup.digest() == snapshot.sourceDigest)
+                                writeTo(uri, backup) {}
+                            }
                             check(uriDigest(uri) == snapshot.sourceDigest)
                         } catch (restoreError: Exception) {
                             error.addSuppressed(restoreError)
                             throw TagStudioException(R.string.studio_tag_recovery_failed, error)
                         }
                     }
-                    backup.delete()
+                    if (backup.delete()) journal.clear()
                     throw error
                 }
-                backup.delete()
-            }
+                if (backup.delete()) journal.clear()
+            } }
+            if (commit == null) writeBack() else commit(writeBack)
         } finally {
             original.delete()
             working.delete()
@@ -161,6 +175,70 @@ internal class TagStudioStore(private val context: Context) {
 
     private fun recoveryFile(uri: Uri, extension: String): File =
         File(context.filesDir, "tag-recovery/${UUID.nameUUIDFromBytes(uri.toString().toByteArray())}.$extension")
+
+    private fun journal(backup: File) = StudioJournal(File(backup.path + ".json"), TagWriteRecord::class.java)
+
+    fun recovery(uri: Uri): TagRecovery {
+        val backup = recoveryFile(uri, extension(uri) ?: return TagRecovery.NONE)
+        return try {
+            val record = journal(backup).read()
+            if (record == null && !backup.exists()) return TagRecovery.NONE
+            val current = uriDigest(uri)
+            if (record == null) {
+                if (current == backup.digest()) TagRecovery.RECONCILE else TagRecovery.UNAVAILABLE
+            } else if (record.uri != uri.toString()) {
+                TagRecovery.UNAVAILABLE
+            } else if (current == record.original || current == record.edited) {
+                TagRecovery.RECONCILE
+            } else if (record.writing && backup.isFile && backup.digest() == record.original) {
+                TagRecovery.RESTORE
+            } else {
+                TagRecovery.UNAVAILABLE
+            }
+        } catch (_: Exception) {
+            TagRecovery.UNAVAILABLE
+        }
+    }
+
+    suspend fun recover(uri: Uri, restore: Boolean, checkPlayback: suspend () -> Unit,
+        publish: suspend (Long, Long, String?) -> Unit) = withContext(NonCancellable) {
+        val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
+        val backup = recoveryFile(uri, extension)
+        val journal = journal(backup)
+        val record = journal.read()
+        val current = uriDigest(uri)
+        val snapshot = File.createTempFile("tag-reconcile-", ".$extension", context.cacheDir)
+        try {
+            if (restore) {
+                check(recovery(uri) == TagRecovery.RESTORE && record != null)
+                checkPlayback()
+                // Preserve an external edit or the interrupted data before an explicit restore.
+                val displaced = File(backup.parentFile, "${backup.name}.${record.id}.$current.displaced")
+                if (!displaced.isFile || displaced.digest() != current) {
+                    copyFrom(uri, displaced)
+                    check(displaced.digest() == current)
+                }
+                check(uriDigest(uri) == current && backup.digest() == record.original)
+                checkPlayback()
+                writeTo(uri, backup) {}
+                check(uriDigest(uri) == record.original)
+            } else {
+                check(recovery(uri) == TagRecovery.RECONCILE)
+            }
+            copyFrom(uri, snapshot)
+            val expected = if (restore) checkNotNull(record).original else current
+            check(snapshot.digest() == expected && uriDigest(uri) == expected)
+            TagOptionSingleton.getInstance().isAndroid = true
+            val tag = readTagFile(snapshot).tag
+            check(audioSignature(snapshot).isNotBlank())
+            val modified = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getLong(0) else 0L } ?: 0L
+            publish(snapshot.length(), modified, tag?.getFirst(FieldKey.LYRICS)?.ifEmpty { null })
+            if (!backup.exists() || backup.delete()) journal.clear()
+        } finally {
+            snapshot.delete()
+        }
+    }
 
     fun exportRecovery(uri: Uri, destination: Uri) {
         val source = recoveryFile(uri, extension(uri) ?: error("Unsupported format"))

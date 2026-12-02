@@ -18,9 +18,9 @@ class HomeRecommendationsTest {
 
         assertEquals("A", feed.frequent.first())
         assertEquals(setOf("A", "D"), feed.rediscover.toSet())
-        assertFalse("C" in feed.featured)
-        assertEquals(feed.featured.size, feed.featured.distinct().size)
-        assertTrue(feed.featured.containsAll(listOf("A", "B", "D")))
+        assertEquals(listOf("A", "B", "D"), feed.frequent)
+        assertEquals(setOf("C", "E"), feed.featured.toSet())
+        assertTrue(feed.featured.intersect(feed.frequent.toSet()).isEmpty())
     }
 
     @Test fun avoidsArtistRunsWhenAlternativesExist() {
@@ -63,5 +63,38 @@ class HomeRecommendationsTest {
         assertTrue(feed.rediscover.isEmpty())
         assertEquals(listOf("favorite", "playlist", "library"), feed.featured)
         assertFalse(feed.personalized)
+    }
+
+    @Test fun excludesAllFrequentIdsIncludingAlternateGrantsButKeepsDifferentRecordingsWithSameTitle() {
+        val tracks = (1..7).map { index -> track("id$index") } + listOf(
+            Track("id1-alias", "id1", "id1"),
+            Track("cover", "id1", "Another artist"),
+        )
+        val stats = (1..7).map { stats("id$it", 40L - it, 30) }
+        val feed = recommendHome(tracks, stats, emptyMap(), emptySet(), emptySet(), now) { it.removeSuffix("-alias") }
+        assertEquals(6, feed.frequent.size)
+        assertEquals(setOf("id7", "cover"), feed.featured.toSet())
+        assertTrue(feed.featured.intersect(feed.frequent.toSet()).isEmpty())
+    }
+
+    @Test fun rediscoversAnOlderLightlyPlayedTrackAndIncludesUnplayedMusic() {
+        val tracks = listOf(track("anchor", "Preferred"), track("old", "Preferred"), track("recent", "Preferred"), track("new"))
+        val stats = listOf(stats("anchor", 40, 1), stats("old", 2, 59), stats("recent", 2, 0))
+        val feed = recommendHome(tracks, stats, emptyMap(), emptySet(), emptySet(), now) { it }
+        assertEquals(listOf("anchor"), feed.frequent)
+        assertEquals(listOf("old", "new", "recent"), feed.featured)
+        assertEquals(feed, recommendHome(tracks.reversed(), stats, emptyMap(), emptySet(), emptySet(), now) { it })
+    }
+
+    @Test fun dropsUnavailableTracksAndDoesNotRefillWithFrequentMusic() {
+        val tracks = listOf(track("history"), track("deleted"))
+        val stats = listOf(stats("history", 4, 1), stats("deleted", 5, 2))
+        var checks = 0
+        val feed = recommendHome(tracks, stats, emptyMap(), emptySet(), emptySet(), now,
+            isAvailable = { checks++; it.uri != "deleted" }) { it }
+        assertEquals(listOf("history"), feed.frequent)
+        assertTrue(feed.featured.isEmpty())
+        assertEquals(2, checks)
+        assertTrue(recommendHome(emptyList(), stats, emptyMap(), emptySet(), emptySet(), now) { it }.featured.isEmpty())
     }
 }

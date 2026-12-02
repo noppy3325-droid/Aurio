@@ -44,6 +44,7 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
     internal val tagStudio = TagStudioStore(context)
     private val scanMutex = Mutex()
     private val detailLocks = ConcurrentHashMap<String, Mutex>()
+    private val tagEdits = ConcurrentHashMap<String, Mutex>()
     private val detailSlots = Semaphore(2)
     private val mutableScan = MutableStateFlow(ScanState())
     val scan = mutableScan.asStateFlow()
@@ -334,20 +335,41 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
         track: Track, snapshot: TagSnapshot, values: Map<org.jaudiotagger.tag.FieldKey, String>,
         artwork: TagArtworkEdit, checkPlayback: suspend () -> Unit,
     ) = withContext(Dispatchers.IO) {
-        scanMutex.withLock {
-            lock(track.uri).withLock {
-                val current = requireNotNull(dao.track(track.uri))
-                val uri = Uri.parse(track.uri)
-                tagStudio.write(uri, snapshot, values, artwork, checkPlayback) { length, modified, embedded ->
-                    val fileName = DocumentsContract.getDocumentId(uri).substringAfterLast('/').substringAfter(':').substringBeforeLast('.')
-                    val updated = readBasic(current.copy(title = fileName)).copy(
-                        size = length, modified = modified, detailState = "PENDING", embeddedLyrics = embedded,
-                    )
-                    dao.upsertTracks(listOf(updated))
-                }
-            }
+        tagEdits.getOrPut(track.uri) { Mutex() }.withLock {
+            val uri = Uri.parse(track.uri)
+            tagStudio.write(uri, snapshot, values, artwork, checkPlayback,
+                publish = { length, modified, embedded -> publishTags(track.uri, length, modified, embedded) },
+                commit = { operation -> scanMutex.withLock { lock(track.uri).withLock { operation() } } },
+            )
         }
         ensureDetails(track.uri)
+    }
+
+    internal suspend fun recoverTrackTags(track: Track, restore: Boolean, checkPlayback: suspend () -> Unit) =
+        withContext(Dispatchers.IO) {
+            tagEdits.getOrPut(track.uri) { Mutex() }.withLock {
+                scanMutex.withLock {
+                    lock(track.uri).withLock {
+                        tagStudio.recover(Uri.parse(track.uri), restore, checkPlayback) { length, modified, embedded ->
+                            publishTags(track.uri, length, modified, embedded)
+                        }
+                    }
+                }
+            }
+            ensureDetails(track.uri)
+        }
+
+    private suspend fun publishTags(uri: String, length: Long, modified: Long, embedded: String?) {
+        val current = requireNotNull(dao.track(uri))
+        val fileName = DocumentsContract.getDocumentId(Uri.parse(uri)).substringAfterLast('/').substringAfter(':').substringBeforeLast('.')
+        val updated = readBasic(current.copy(title = fileName)).copy(
+            size = length, modified = modified, detailState = "PENDING", embeddedLyrics = embedded,
+        )
+        dao.upsertTracks(listOf(updated))
+    }
+
+    internal suspend fun verifySavedLyrics(uri: String, text: String) = withContext(Dispatchers.IO) {
+        check(dao.userTrack(uri)?.lyrics == text)
     }
 
     suspend fun toggleFavorite(uri: String) = db.withTransaction { val previous = dao.userTrack(uri) ?: UserTrack(uri); dao.userTrack(previous.copy(favorite = !previous.favorite)) }
@@ -362,45 +384,149 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
     }
 
     internal suspend fun lyricsSidecarExists(track: Track): Boolean = withContext(Dispatchers.IO) {
-        val (parent, name) = lyricsSidecarLocation(track)
-        findLyricsSidecar(parent, name) != null
+        lyricsSidecarVersion(track) != null
     }
 
-    internal suspend fun saveLyricsBesideTrack(track: Track, text: String, overwrite: Boolean) = withContext(Dispatchers.IO) {
+    internal suspend fun lyricsSidecarVersion(track: Track): String? = withContext(Dispatchers.IO) {
+        val (parent, name) = lyricsSidecarLocation(track)
+        findLyricsSidecar(parent, name)?.let { sidecarDigest(Uri.parse(it.uri)) }
+    }
+
+    private data class SidecarWrite(
+        val trackUri: String, val target: String, val staged: String, val backup: String,
+        val original: String?, val next: String, val stage: String,
+        val stagedUri: String? = null, val backupUri: String? = null, val targetUri: String? = null,
+    )
+
+    private fun sidecarJournal(parent: Uri, name: String): StudioJournal<SidecarWrite> {
+        val location = "${parent.authority}/${DocumentsContract.getDocumentId(parent)}"
+        val key = UUID.nameUUIDFromBytes("$location/${name.lowercase(java.util.Locale.ROOT)}".toByteArray())
+        return StudioJournal(File(context.filesDir, "lrc-recovery/$key.json"), SidecarWrite::class.java)
+    }
+
+    internal suspend fun sidecarRecovery(track: Track): String? = withContext(Dispatchers.IO) {
+        if (!DocumentsContract.isTreeUri(Uri.parse(track.uri)) ||
+            Uri.parse(track.uri).authority != "com.android.externalstorage.documents") return@withContext null
+        val (parent, name) = lyricsSidecarLocation(track)
+        val record = sidecarJournal(parent, name).read() ?: return@withContext null
+        record.backupUri ?: findLyricsSidecar(parent, record.backup)?.uri ?: record.backup
+    }
+
+    internal suspend fun retryLyricsSidecar(track: Track) = withContext(Dispatchers.IO) {
         scanMutex.withLock {
             val (parent, name) = lyricsSidecarLocation(track)
+            val journal = sidecarJournal(parent, name)
+            val record = journal.read() ?: return@withLock
+            withContext(NonCancellable) { settleSidecar(parent, record, journal) }
+        }
+    }
+
+    internal suspend fun saveLyricsBesideTrack(track: Track, text: String, overwrite: Boolean) =
+        saveLyricsBesideTrack(track, text, overwrite, if (overwrite) lyricsSidecarVersion(track) else null)
+
+    internal suspend fun saveLyricsBesideTrack(track: Track, text: String, overwrite: Boolean,
+        expectedDigest: String?,
+        beforePublish: () -> Unit = {},
+    ) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val (parent, name) = lyricsSidecarLocation(track)
+            val journal = sidecarJournal(parent, name)
+            check(journal.read() == null) { "LRC recovery is pending" }
             val existing = findLyricsSidecar(parent, name)
-            check(existing == null || overwrite)
+            val original = existing?.let { sidecarDigest(Uri.parse(it.uri)) }
+            check(original == expectedDigest && (existing == null || overwrite)) { "The original LRC changed" }
             val resolver = context.contentResolver
             val suffix = UUID.randomUUID().toString()
             withContext(NonCancellable) {
-                val staged = requireNotNull(DocumentsContract.createDocument(resolver, parent, "application/octet-stream", "Aurio-$suffix.tmp"))
-                var backup: Uri? = null
-                var result: Uri? = null
+                val bytes = text.toByteArray(Charsets.UTF_8)
+                var record = SidecarWrite(track.uri, existing?.name ?: name, "Aurio-$suffix.tmp",
+                    "$name.backup-$suffix", original, sha256(bytes.inputStream()), "staging", targetUri = existing?.uri)
+                journal.write(record)
                 try {
-                    requireNotNull(resolver.openOutputStream(staged, "wt")).use { it.write(text.toByteArray(Charsets.UTF_8)) }
-                    check(resolver.openInputStream(staged)?.bufferedReader()?.use { it.readText() } == text)
+                    val staged = requireNotNull(DocumentsContract.createDocument(resolver, parent, "application/octet-stream", record.staged))
+                    record = record.copy(stagedUri = staged.toString())
+                    journal.write(record)
+                    requireNotNull(resolver.openOutputStream(staged, "wt")).use { it.write(bytes) }
+                    check(sidecarDigest(staged) == record.next)
+                    check(findLyricsSidecar(parent, record.target)?.let { sidecarDigest(Uri.parse(it.uri)) } == original)
+                    record = record.copy(stage = "placing")
+                    journal.write(record)
                     if (existing != null) {
-                        backup = requireNotNull(DocumentsContract.renameDocument(resolver, Uri.parse(existing.uri), "$name.backup-$suffix"))
+                        val backup = requireNotNull(DocumentsContract.renameDocument(resolver, Uri.parse(existing.uri), record.backup))
+                        record = record.copy(backupUri = backup.toString())
+                        journal.write(record)
+                        check(sidecarDigest(backup) == original)
                     }
-                    val targetName = existing?.name ?: name
-                    result = requireNotNull(DocumentsContract.renameDocument(resolver, staged, targetName))
-                    check(findLyricsSidecar(parent, targetName)?.uri == result.toString())
-                    db.withTransaction {
-                        dao.externalLyrics(track.uri, result.toString())
-                        val previous = dao.userTrack(track.uri) ?: UserTrack(track.uri)
-                        dao.userTrack(previous.copy(lyrics = text))
-                    }
+                    check(findLyricsSidecar(parent, record.target) == null)
+                    val result = requireNotNull(DocumentsContract.renameDocument(resolver, staged, record.target))
+                    check(findLyricsSidecar(parent, record.target)?.uri == result.toString() && sidecarDigest(result) == record.next)
+                    record = record.copy(stage = "publishing", targetUri = result.toString())
+                    journal.write(record)
+                    beforePublish()
+                    publishSidecar(track.uri, result.toString(), text)
                 } catch (error: Exception) {
-                    runCatching { DocumentsContract.deleteDocument(resolver, result ?: staged) }
-                    if (backup != null && existing != null) {
-                        runCatching { DocumentsContract.renameDocument(resolver, backup, existing.name) }
+                    try {
+                        settleSidecar(parent, checkNotNull(journal.read()), journal)
+                    } catch (recoveryError: Exception) {
+                        error.addSuppressed(recoveryError)
+                        throw TagStudioException(R.string.studio_sidecar_recovery, error)
                     }
                     throw error
                 }
-                backup?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
-                Unit
+                settleSidecar(parent, record, journal)
             }
+        }
+    }
+
+    private suspend fun settleSidecar(parent: Uri, record: SidecarWrite, journal: StudioJournal<SidecarWrite>) {
+        val resolver = context.contentResolver
+        val target = findLyricsSidecar(parent, record.target)
+        val backup = findLyricsSidecar(parent, record.backup)
+        val staged = findLyricsSidecar(parent, record.staged)
+        val current = target?.let { sidecarDigest(Uri.parse(it.uri)) }
+        val published = record.stage == "publishing" && target != null && current == record.next &&
+            dao.track(record.trackUri)?.externalLyrics == target.uri &&
+            dao.userTrack(record.trackUri)?.lyrics?.let { sha256(it.byteInputStream()) } == record.next
+        if (!published) {
+            check(current == null || current == record.original ||
+                (record.stage != "staging" && current == record.next)) { "The target LRC changed" }
+            if (record.original != null && current != record.original) {
+                check(backup != null && sidecarDigest(Uri.parse(backup.uri)) == record.original)
+                if (target != null) check(DocumentsContract.deleteDocument(resolver, Uri.parse(target.uri)))
+                val restored = requireNotNull(DocumentsContract.renameDocument(resolver, Uri.parse(backup.uri), record.target))
+                check(sidecarDigest(restored) == record.original)
+                dao.externalLyrics(record.trackUri, restored.toString())
+            } else if (record.original == null && target != null) {
+                check(DocumentsContract.deleteDocument(resolver, Uri.parse(target.uri)))
+            } else if (target != null && current == record.original) {
+                dao.externalLyrics(record.trackUri, target.uri)
+            }
+        }
+        // Look up the backup again. A successful rename may have changed its URI.
+        findLyricsSidecar(parent, record.backup)?.let {
+            check(sidecarDigest(Uri.parse(it.uri)) == record.original)
+            check(DocumentsContract.deleteDocument(resolver, Uri.parse(it.uri)))
+        }
+        staged?.let { check(DocumentsContract.deleteDocument(resolver, Uri.parse(it.uri))) }
+        journal.clear()
+    }
+
+    private suspend fun publishSidecar(track: String, uri: String, text: String) = db.withTransaction {
+        dao.externalLyrics(track, uri)
+        val previous = dao.userTrack(track) ?: UserTrack(track)
+        dao.userTrack(previous.copy(lyrics = text))
+    }
+
+    private fun sidecarDigest(uri: Uri): String =
+        requireNotNull(context.contentResolver.openInputStream(uri)).use(::sha256)
+
+    private fun sha256(input: java.io.InputStream): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(8192)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return hash.digest().toHexString()
+            hash.update(buffer, 0, read)
         }
     }
 

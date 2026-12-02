@@ -48,13 +48,6 @@ internal fun recommendHome(
     val rediscover = ranked.filter { it.dormancy > 0 }
         .sortedWith(compareByDescending<Ranked> { 0.72 * it.affinity + 0.28 * it.dormancy }.thenBy { it.track.uri })
         .map { it.track }
-    val savedAndLibrary = tracks.sortedWith(
-        compareByDescending<Track> { it.uri in favorites }
-            .thenByDescending { it.uri in playlistTracks }
-            .thenByDescending { it.added }
-            .thenBy { it.uri }
-    )
-    val discovery = savedAndLibrary.filter { identities.getValue(it.uri).let { id -> id !in byId && id !in lastFromHistory } }
     val availability = mutableMapOf<String, Boolean>()
     fun pickFrom(pools: List<List<Track>>, limit: Int): List<String> {
         val selection = ShelfSelection(
@@ -74,10 +67,41 @@ internal fun recommendHome(
     val frequentShelf = pickFrom(listOf(frequent), 6)
     val rediscoverShelf = pickFrom(listOf(rediscover), 6)
     val personalized = frequentShelf.isNotEmpty()
-    val featured = if (personalized) pickFrom(listOf(frequent, rediscover, frequent, rediscover, discovery), 10)
-        else pickFrom(listOf(savedAndLibrary), 10)
+    val frequentIds = frequentShelf.mapTo(mutableSetOf(), identities::getValue)
+    val favoriteIds = favorites.mapTo(mutableSetOf(), trackId)
+    val playlistIds = playlistTracks.mapTo(mutableSetOf(), trackId)
+    // Use the strongest listening signal for each artist so duplicate copies cannot add weight.
+    val frequentUris = frequentShelf.toSet()
+    val artistAffinity = ranked.asSequence()
+        .filter { it.track.uri in frequentUris }
+        .mapNotNull { candidate -> candidate.track.knownArtist()?.let { it to candidate.affinity } }
+        .groupingBy { it.first }
+        .fold(0.0) { best, (_, affinity) -> maxOf(best, affinity) }
+    data class Recommendation(val track: Track, val unplayed: Boolean, val score: Double)
+    val recommendations = tracks.mapNotNull { track ->
+        val id = identities.getValue(track.uri)
+        if (id in frequentIds) return@mapNotNull null
+        val stat = byId[id]
+        val plays = stat?.validPlayCount ?: 0L
+        val lastPlayed = maxOf(stat?.lastPlayedAt ?: 0L, lastFromHistory[id] ?: 0L)
+        val unplayed = plays == 0L && lastPlayed <= 0L
+        val daysIdle = if (lastPlayed in 1..now) (now - lastPlayed).toDouble() / DAY_MS else 0.0
+        val preference = (artistAffinity[track.knownArtist()] ?: 0.0) * 0.65 +
+            (if (id in favoriteIds) 0.25 else 0.0) + (if (id in playlistIds) 0.10 else 0.0)
+        val rediscovery = ((daysIdle - 7) / 53).coerceIn(0.0, 1.0)
+        val discoveryValue = if (unplayed) 1.0 else 1.0 / (2.0 + plays)
+        val recentPenalty = if (!unplayed) 0.40 * (1.0 - daysIdle / 7).coerceIn(0.0, 1.0) else 0.0
+        Recommendation(track, unplayed, 0.45 * preference + 0.35 * rediscovery + 0.20 * discoveryValue - recentPenalty)
+    }.sortedWith(compareByDescending<Recommendation> { it.score }
+        .thenByDescending { it.track.added }
+        .thenBy { it.track.uri })
+    val all = recommendations.map { it.track }
+    val unplayed = recommendations.filter { it.unplayed }.map { it.track }
+    val featured = pickFrom(listOf(all, all, unplayed), 10)
     return HomeRecommendations(featured, frequentShelf, rediscoverShelf, personalized, ready = true)
 }
+
+private fun Track.knownArtist() = artist.takeUnless { it.isBlank() || it == "不明なアーティスト" }
 
 private class ShelfSelection(
     private val isAvailable: (Track) -> Boolean,
@@ -98,16 +122,15 @@ private class ShelfSelection(
         } ?: return false
         selected.add(track)
         ids.add(trackId(track))
-        artist(track)?.let { artists[it] = artistCount(track) + 1 }
+        track.knownArtist()?.let { artists[it] = artistCount(track) + 1 }
         album(track)?.let { albums[it] = albumCount(track) + 1 }
         return true
     }
 
-    private fun artist(track: Track) = track.artist.takeUnless { it.isBlank() || it == "不明なアーティスト" }
     private fun album(track: Track) = track.album.takeUnless { it.isBlank() || it == "不明なアルバム" }
         ?.let { track.albumArtist.ifBlank { track.artist } to it }
-    private fun artistCount(track: Track) = artist(track)?.let(artists::get) ?: 0
+    private fun artistCount(track: Track) = track.knownArtist()?.let(artists::get) ?: 0
     private fun albumCount(track: Track) = album(track)?.let(albums::get) ?: 0
     private fun sharesArtistOrAlbum(first: Track, second: Track) =
-        artist(first)?.let { it == artist(second) } == true || album(first)?.let { it == album(second) } == true
+        first.knownArtist()?.let { it == second.knownArtist() } == true || album(first)?.let { it == album(second) } == true
 }

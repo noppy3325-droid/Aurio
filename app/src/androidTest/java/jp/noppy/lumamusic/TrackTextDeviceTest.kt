@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -25,6 +26,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.ViewModelProvider
+import jp.noppy.lumamusic.data.Track
+import jp.noppy.lumamusic.ui.HomeShelf
+import jp.noppy.lumamusic.ui.LumaViewModel
 import jp.noppy.lumamusic.ui.LumaTheme
 import jp.noppy.lumamusic.ui.DockMarqueeText
 import jp.noppy.lumamusic.ui.LocalReducedMotion
@@ -38,9 +43,69 @@ import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 @RunWith(AndroidJUnit4::class)
 class TrackTextDeviceTest {
+    @Test fun homeShelfScrollsLastCardFullyIntoViewWithAnEndInset() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(
+            Intent(instrumentation.targetContext, AurioActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        ) as AurioActivity
+        val state = LazyListState()
+        val shown = CountDownLatch(1)
+        val tracks = List(4) { index ->
+            Track("file:///test-home-card-$index.wav", "曲 $index",
+                if (index == 0) "短い名前" else "日本語 English · 長いアーティストの名前 $index")
+        }
+        fun screenshot(name: String) {
+            instrumentation.waitForIdleSync()
+            Thread.sleep(400)
+            val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                java.io.File(instrumentation.targetContext.getExternalFilesDir(null), "$name.png").outputStream().use {
+                    image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally { image.recycle() }
+        }
+        try {
+            instrumentation.runOnMainSync {
+                val vm = ViewModelProvider(activity)[LumaViewModel::class.java]
+                activity.setContent {
+                    val density = LocalDensity.current.density
+                    CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1.6f)) {
+                        LumaTheme("light") {
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+                                Box(Modifier.width(320.dp).onGloballyPositioned { shown.countDown() }) {
+                                    HomeShelf("おすすめ", tracks, state, 190.dp, vm) {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assertTrue(shown.await(10, TimeUnit.SECONDS))
+            screenshot("v200-home-shelf-start")
+            val initial = state.layoutInfo
+            val next = initial.visibleItemsInfo.first { it.index == 1 }
+            assertTrue("The following card peeks into the viewport", next.offset < initial.viewportEndOffset)
+            assertTrue("Part of the following card lies outside the viewport", next.offset + next.size > initial.viewportEndOffset)
+            withContext(Dispatchers.Main) { state.scrollToItem(1) }
+            screenshot("v200-home-shelf-middle")
+            withContext(Dispatchers.Main) { state.scrollToItem(tracks.lastIndex) }
+            screenshot("v200-home-shelf-end")
+            val end = state.layoutInfo
+            val last = end.visibleItemsInfo.single { it.index == tracks.lastIndex }
+            assertTrue(last.offset >= end.viewportStartOffset)
+            assertEquals(end.beforeContentPadding, end.viewportEndOffset - last.offset - last.size)
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun shortDockTextDoesNotDrawALoopCopyInAWideViewport() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val activity = instrumentation.startActivitySync(

@@ -242,7 +242,7 @@ internal fun PlayerScreen(
                                         active = menu, iconSize = 24.dp, ink = menuInk)
                                     AurioMenu(menu, { menu = false }) {
                                         track?.let { target ->
-                                            EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(target) }
+                                            EditTrackMenuItem { menu = false; vm.openStudio(target) }
                                         }
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.player_vinyl_standby)) },
@@ -582,7 +582,7 @@ private fun PlaybackModeButton(
     val (text, lyricsLoadFailed) = rememberTrackLyrics(vm, track)
     val lines = remember(text) { parseLrc(text) }
     Column(modifier.fillMaxWidth()) {
-        TextButton({ track?.let { vm.studio.value = StudioRoute(it, lyrics = true) } }, enabled = track != null) {
+        TextButton({ track?.let { vm.openStudio(it, lyrics = true) } }, enabled = track != null) {
             Icon(Icons.Rounded.Edit, null)
             Text(stringResource(R.string.player_lyrics_edit))
         }

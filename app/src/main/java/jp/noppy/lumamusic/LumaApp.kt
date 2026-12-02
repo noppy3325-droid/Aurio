@@ -15,8 +15,12 @@ class LumaApp : Application(), Configuration.Provider {
             .build()
     }
     val library by lazy { LibraryRepository(this, database) }
+    internal val studioSessions by lazy { StudioSessions(this) }
     internal val playbackHistory by lazy { PlaybackHistoryStore(library.dao) }
     val settings by lazy { SettingsRepository(this) }
+    internal val playbackCheckpoints by lazy {
+        jp.noppy.lumamusic.playback.PlaybackCheckpoints(settings::saveSnapshot)
+    }
     val output by lazy { OutputMonitor(this) }
     internal val updates by lazy { UpdateManager(this) }
 }

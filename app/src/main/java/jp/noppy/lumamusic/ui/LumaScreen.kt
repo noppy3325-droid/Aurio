@@ -339,7 +339,7 @@ import kotlin.math.roundToInt
                         Surface(Modifier.matchParentSize().pointerInput(Unit) {
                             awaitPointerEventScope { while (true) awaitPointerEvent() }
                         }, color = scheme.background) {
-                            StudioScreen(vm, route) { vm.studio.value = null }
+                            key(route.id) { StudioScreen(vm, route) { vm.closeStudio(route.id) } }
                         }
                     }
                 }

@@ -83,4 +83,25 @@
     <string name="studio_tag_grant">元の音楽フォルダーを選ぶ</string>
     <string name="studio_tag_number_error">曲番号とディスク番号は1以上の整数を入力してください。</string>
     <string name="studio_tag_lrc_error">同期歌詞は歌詞編集画面から保存してください。</string>
+
+    <string name="studio_actions">編集メニュー</string>
+    <string name="studio_artwork_add">ジャケットを追加</string>
+    <string name="studio_retry">もう一度確認</string>
+    <string name="studio_cover_pick_again">画像を読み込めません。ジャケットを選び直してください。</string>
+    <string name="studio_tag_connection">再生サービスに接続できません。接続が戻ってから保存してください。</string>
+    <string name="studio_tag_read_failed">楽曲情報を読み込めません。ファイルを開けるか確認してください。</string>
+    <string name="studio_tag_storage">復旧用コピーを保存する空き容量が不足しています。</string>
+    <string name="studio_tag_recovery_pending">前回の書き込みを確認してください。復旧が完了すると編集できます。</string>
+    <string name="studio_tag_restore">元のファイルを復元</string>
+    <string name="studio_tag_restore_note">現在のファイルをアプリ内に退避してから復旧コピーで置き換えます。</string>
+    <string name="studio_tag_reconcile">整合性を確認して編集再開</string>
+    <string name="studio_sidecar_recovery">歌詞ファイルの復旧が必要です</string>
+    <string name="studio_timing_invalid">時刻が未設定の行や曲の範囲外、順序が逆の時刻を確認してください。</string>
+    <string name="studio_timing_changes">タイミングの変更を確認</string>
+    <string name="studio_timing_counts">維持する時刻 %1$d行・未設定 %2$d行・失われる時刻 %3$d行</string>
+    <string name="studio_remove_timing">同期を解除</string>
+    <string name="studio_remove_timing_note">すべての行の時刻を外し、通常の歌詞として編集します。</string>
+    <string name="records_history_today">今日　%1$s</string>
+    <string name="records_history_yesterday">昨日　%1$s</string>
+    <string name="records_history_unknown_date">日付不明</string>
 </resources>

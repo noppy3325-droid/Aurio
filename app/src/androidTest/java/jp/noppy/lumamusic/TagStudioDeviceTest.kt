@@ -9,9 +9,12 @@ import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import jp.noppy.lumamusic.core.LyricsDraft
+import jp.noppy.lumamusic.core.editPlainText
 import jp.noppy.lumamusic.core.parseLrc
 import jp.noppy.lumamusic.data.LyricsDraftStore
 import jp.noppy.lumamusic.data.TagArtworkEdit
+import jp.noppy.lumamusic.data.TagRecovery
+import jp.noppy.lumamusic.data.StudioSessions
 import jp.noppy.lumamusic.playback.PlaybackController
 import jp.noppy.lumamusic.playback.PlaybackService
 import kotlinx.coroutines.*
@@ -31,6 +34,71 @@ class TagStudioDeviceTest {
     @Test fun flacTagsRoundTrip() = verify("flac")
     @Test fun m4aTagsRoundTrip() = verify("m4a")
     @Test fun vorbisTagsRoundTrip() = verify("ogg")
+
+    @Test fun tagWriteInterruptedAfterReplacingFileCanReconcileAndEditAgain() = runBlocking(Dispatchers.IO) {
+        val (library, track) = fixture("mp3")
+        val uri = Uri.parse(track.uri)
+        val store = library.tagStudio
+        val before = store.read(uri)
+        val title = if (before.values[FieldKey.TITLE] == "Studio Check Recovery A") {
+            "Studio Check Recovery B"
+        } else "Studio Check Recovery A"
+        try {
+            store.write(uri, before, before.values + (FieldKey.TITLE to title), TagArtworkEdit.Keep,
+                checkPlayback = {}, publish = { _, _, _ -> throw SimulatedInterruption() })
+            fail("Expected an interruption")
+        } catch (_: SimulatedInterruption) {
+            assertEquals(TagRecovery.RECONCILE, store.recovery(uri))
+            library.recoverTrackTags(track, restore = false, checkPlayback = {})
+            assertEquals(title, library.dao.track(track.uri)?.title)
+            val recovered = store.read(uri)
+            library.saveTrackTags(track, recovered, before.values, TagArtworkEdit.Keep) {}
+            assertEquals(before.values, store.read(uri).values)
+        }
+    }
+
+    @Test fun sessionReopensWithTimestampsAndPendingExportForItsOriginalTrack() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val first = StudioSessions(context)
+        val id = java.util.UUID.randomUUID().toString()
+        val draft = LyricsDraft.fromText("[00:01.030]first\n[00:02.201]second", true)
+            .editPlainText("First\nsecond").draft.copy(selected = 1)
+        val lrc = draft.toLrc("Title", "Artist")
+        try {
+            first.update(id, "fixture") { it.copy(lyrics = draft, picker = "export", exportText = lrc) }
+            val reopened = StudioSessions(context).read(id, "fixture")
+            assertEquals(draft, reopened.lyrics)
+            assertEquals(lrc, reopened.exportText)
+            assertEquals("export", reopened.picker)
+            assertTrue(runCatching { StudioSessions(context).read(id, "other-track") }.isFailure)
+        } finally {
+            first.clear(id)
+        }
+        assertNull(StudioSessions(context).read(id, "fixture").lyrics)
+    }
+
+    private class SimulatedInterruption : Error()
+
+    @Test fun sidecarInterruptedBeforePublishRestoresOldLyricsOnRetry() = runBlocking(Dispatchers.IO) {
+        val (library, track) = fixture("ogg")
+        val first = "[00:01.234] original"
+        val second = "[00:02.345] replacement"
+        library.saveLyricsBesideTrack(track, first, overwrite = library.lyricsSidecarExists(track))
+        try {
+            library.saveLyricsBesideTrack(track, second, overwrite = true,
+                expectedDigest = library.lyricsSidecarVersion(track), beforePublish = { throw SimulatedInterruption() })
+            fail("Expected an interruption")
+        } catch (_: SimulatedInterruption) {
+            assertNotNull(library.sidecarRecovery(track))
+            library.retryLyricsSidecar(track)
+            library.retryLyricsSidecar(track)
+            assertNull(library.sidecarRecovery(track))
+            assertEquals(first, library.lyrics(track))
+            val restored = Uri.parse(library.dao.track(track.uri)?.externalLyrics)
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            assertEquals(first, context.contentResolver.openInputStream(restored)?.bufferedReader()?.use { it.readText() })
+        }
+    }
 
     @Test fun sidecarWriteAndOverwriteRequireConfirmation() = runBlocking(Dispatchers.IO) {
         val (library, track) = fixture("ogg")

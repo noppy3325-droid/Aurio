@@ -278,6 +278,8 @@ class UiSmokeTest {
         val longest = fixtureTracks[1].copy(title = "Records Test Longest")
         val tracks = listOf(frequent, longest)
         val time = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        val prior = java.time.Instant.ofEpochMilli(time).atZone(zone).minusDays(1).toInstant().toEpochMilli()
         var activity: Activity? = null
         try {
             app.database.withTransaction {
@@ -286,6 +288,8 @@ class UiSmokeTest {
                 app.library.dao.insertPlaybackStats(TrackPlaybackStats(stableTrackId(frequent.uri), 7, 0, time, time, 130_000))
                 app.library.dao.insertPlaybackStats(TrackPlaybackStats(stableTrackId(longest.uri), 3, 0, time, time, 515_000))
                 app.library.dao.insertHistory(PlayHistory(trackUri = longest.uri, playedAt = time))
+                app.library.dao.insertHistory(PlayHistory(trackUri = longest.uri, playedAt = time))
+                app.library.dao.insertHistory(PlayHistory(trackUri = frequent.uri, playedAt = prior))
             }
             activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
@@ -304,7 +308,20 @@ class UiSmokeTest {
             click("再生時間順")
             eventually("duration ranking") { rankingShows(longest.title, frequent.title) }
             click("履歴")
-            eventually("dated listening history") { textPresent(longest.title) && !textPresent("合計再生時間") }
+            val baseline = InstrumentationRegistry.getArguments().getString("baselineHistory") == "true"
+            if (baseline) {
+                eventually("history is open") { textPresent(longest.title) && !textPresent("合計再生時間") }
+                screenshot("v200-history-before")
+            } else {
+                eventually("one heading per day and repeated plays on the same day") {
+                    val visible = nodes().filter { it.isVisibleToUser }
+                    !textPresent("合計再生時間") &&
+                        visible.count { it.isHeading && it.text?.startsWith("今日") == true } == 1 &&
+                        visible.count { it.isHeading && it.text?.startsWith("昨日") == true } == 1 &&
+                        visible.count { it.text?.toString() == longest.title } == 2
+                }
+                screenshot("v200-grouped-listening-history")
+            }
             click("消去")
             eventually("clear confirmation identifies the records") {
                 textPresent("再生記録を消去") && textPresent("キャンセル")
@@ -337,6 +354,54 @@ class UiSmokeTest {
             }
             assertTrue(directory.name == "records-fixture-$fixtureId" && directory.parentFile == context.filesDir)
             directory.deleteRecursively()
+        }
+    }
+
+    @Test fun capturesRegisteredHomeShelfFromStartToEnd() {
+        val folderArgument = InstrumentationRegistry.getArguments().getString("studioFixtureFolder")
+        org.junit.Assume.assumeTrue(!folderArgument.isNullOrBlank())
+        val fixtureFolder = checkNotNull(folderArgument)
+        runBlocking {
+            val folder = app.library.dao.folderList().single { it.name == fixtureFolder }
+            assertEquals(4, app.library.dao.tracksInFolder(folder.uri).size)
+        }
+        val prefix = if (InstrumentationRegistry.getArguments().getString("baselineHistory") == "true") {
+            "v200-registered-home-before"
+        } else "v200-registered-home-after"
+        val labels = listOf(context.getString(R.string.home_library_picks), context.getString(R.string.home_personalized))
+        val activity = instrumentation.startActivitySync(Intent(context, AurioActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        val scrollRight = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+        val homeLabel = context.getString(R.string.common_home)
+        fun nextCardShelf(): AccessibilityNodeInfo? {
+            val visible = nodes().filter { it.isVisibleToUser }
+            val heading = visible.firstOrNull { it.text?.toString() in labels } ?: return null
+            val headingBounds = android.graphics.Rect().also(heading::getBoundsInScreen)
+            return visible.filter { node ->
+                node.actionList.any { it.id == scrollRight } &&
+                    android.graphics.Rect().also(node::getBoundsInScreen).top >= headingBounds.bottom
+            }.minByOrNull { android.graphics.Rect().also(it::getBoundsInScreen).top }
+        }
+        fun scrollOneViewport() {
+            assertTrue(checkNotNull(nextCardShelf()).performAction(scrollRight))
+            instrumentation.waitForIdleSync()
+            eventually("the home page settles in the viewport") {
+                nodes().any { node ->
+                    if (!node.isVisibleToUser || node.isClickable || node.text?.toString() != homeLabel) return@any false
+                    val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
+                    bounds.left >= 16 && bounds.top < activity.window.decorView.height / 3
+                } && tabSelected(homeLabel)
+            }
+        }
+        try {
+            eventually("Home shows the registered test tracks") { nextCardShelf() != null }
+            screenshot("$prefix-start")
+            scrollOneViewport()
+            screenshot("$prefix-middle")
+            scrollOneViewport()
+            screenshot("$prefix-end")
+        } finally {
+            main { activity.finish() }
         }
     }
 

@@ -14,12 +14,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
@@ -112,7 +116,7 @@ internal fun HomeScreen(
                 Text(stringResource(R.string.update_available_short, updateVersion))
             }
         }
-        if (tracks.isEmpty() || displayedFeed.ready && featured.isEmpty()) {
+        if (tracks.isEmpty() || displayedFeed.ready && featured.isEmpty() && frequent.isEmpty() && rediscover.isEmpty()) {
             item(key = "empty-home") {
                 EmptyHome(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_detail))
                 TextButton(addFolder, Modifier.padding(horizontal = 24.dp)) { Icon(Icons.Rounded.CreateNewFolder, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.common_add_folder)) }
@@ -176,8 +180,17 @@ private fun HomeHeader(openRecords: () -> Unit, openSettings: () -> Unit) {
     }
 }
 
+// A shelf scroll can request a full viewport even when only part of the last card remains.
+private object HomeShelfScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
+        Velocity(available.x, 0f)
+}
+
 @Composable
-private fun HomeShelf(
+internal fun HomeShelf(
     title: String,
     tracks: List<Track>,
     state: LazyListState,
@@ -188,6 +201,7 @@ private fun HomeShelf(
     Column(Modifier.padding(bottom = 8.dp)) {
         Text(title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         LazyRow(
+            modifier = Modifier.nestedScroll(HomeShelfScrollBoundary),
             state = state,
             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -195,20 +209,22 @@ private fun HomeShelf(
             itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
                 LaunchedEffect(track.uri, track.detailState) { vm.ensureDetails(track.uri) }
                 Column(
-                    Modifier.width(cardWidth).clip(RoundedCornerShape(16.dp))
+                    Modifier.width(cardWidth).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                         .clickable { vm.browseRecommendation(tracks, index, openPlayer) }
                 ) {
                     Artwork(track.artworkThumbnail ?: track.artwork, track.album, Modifier.fillMaxWidth().aspectRatio(1f), 16)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            TrackText(track.title, Modifier.fillMaxWidth(),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            TrackText(track.artist, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions)) }
                             AurioMenu(menu, { menu = false }) {
-                                EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(track) }
+                                EditTrackMenuItem { menu = false; vm.openStudio(track) }
                             }
                         }
                     }

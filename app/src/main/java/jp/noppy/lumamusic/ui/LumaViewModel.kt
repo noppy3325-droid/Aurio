@@ -26,7 +26,39 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
     val settings = app.settings
     val playback = PlaybackController(app, viewModelScope)
     internal val studio = MutableStateFlow<StudioRoute?>(null)
+    internal val studioSessions = app.studioSessions
     internal val lyricsDrafts = LyricsDraftStore(app)
+
+    init {
+        viewModelScope.launch {
+            val stored = try { studioSessions.active() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { null } ?: return@launch
+            val track = library.dao.track(stored.track)
+            if (track != null && studio.value == null) {
+                studio.value = StudioRoute(track, stored.lyrics, stored.id)
+            }
+        }
+    }
+
+    internal fun openStudio(track: Track, lyrics: Boolean = false) {
+        val route = StudioRoute(track, lyrics)
+        studio.value = route
+        viewModelScope.launch {
+            try { studioSessions.activate(ActiveStudio(route.id, track.uri, lyrics)) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { notifyStudio(app.localizedText(R.string.studio_save_failed)) }
+        }
+    }
+
+    internal fun closeStudio(id: String) {
+        if (studio.value?.id != id) return
+        viewModelScope.launch {
+            studioSessions.clear(id)
+            if (studio.value?.id != id) return@launch
+            studio.value = null
+        }
+    }
     internal val updates get() = app.updates
     internal val updateRequested = MutableStateFlow(false)
     internal val updateNotice = updates.state.map { it.noticeVersion }.distinctUntilChanged()
@@ -119,23 +151,27 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         if (known != null && known.checkedAt >= refresh && now - known.checkedAt < 60_000 &&
             known.modified == track.modified && known.size == track.size
         ) return known.readable
-        val readable = canReadDocument(track.uri)
+        val readable = documentReadable(track.uri) ?: return true
         if (documentChecks.size >= 96) documentChecks.remove(documentChecks.keys.first())
         documentChecks[track.uri] = DocumentCheck(now, track.modified, track.size, readable)
         return readable
     }
 
-    private fun canReadDocument(uri: String): Boolean = try {
+    private fun documentReadable(uri: String): Boolean? = try {
         app.contentResolver.query(
             Uri.parse(uri), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
-        )?.use { it.moveToFirst() } == true
-    } catch (_: Exception) {
+        )?.use { it.moveToFirst() }
+    } catch (_: SecurityException) {
         false
+    } catch (_: java.io.FileNotFoundException) {
+        false
+    } catch (_: Exception) {
+        null
     }
 
     fun browseRecommendation(tracks: List<Track>, index: Int, openPlayer: () -> Unit) = action {
         val chosen = tracks.getOrNull(index) ?: return@action
-        if (withContext(Dispatchers.IO) { canReadDocument(chosen.uri) } && this.tracks.value.any { it.uri == chosen.uri }) {
+        if (withContext(Dispatchers.IO) { documentReadable(chosen.uri) } != false && this.tracks.value.any { it.uri == chosen.uri }) {
             browseTrack(tracks, index, openPlayer)
         } else {
             refreshHomeAt.value = SystemClock.elapsedRealtime()

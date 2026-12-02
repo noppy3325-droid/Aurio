@@ -15,6 +15,7 @@ import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.localizedText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,7 +52,7 @@ data class PlaybackUi(
     val previousTrackTransition: Boolean = false,
 )
 
-class PlaybackController(private val context: Context, scope: CoroutineScope) {
+class PlaybackController(private val context: Context, private val scope: CoroutineScope) {
     private val mutable = MutableStateFlow(PlaybackUi())
     val state = mutable.asStateFlow()
     private val mutableSleepTimer = MutableStateFlow<SleepTimerState>(SleepTimerState.Off)
@@ -59,19 +60,32 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private var controller: MediaController? = null
     private var closed = false
+    private var poll: Job? = null
     private var lastQuickShuffleAt: Long? = null
     private var mediaItemTransition = 0L
     private var previousTrackTransition = false
     private data class PreviousSeek(val index: Int, val mediaId: String)
     private var previousSeek: PreviousSeek? = null
-    private val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
+    private var future = connect()
+
+    private fun connect() = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java)))
         .setListener(object : MediaController.Listener {
             override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
                 if (!closed) mutableSleepTimer.value = extras.sleepTimerState()
             }
 
             override fun onDisconnected(controller: MediaController) {
+                if (closed || this@PlaybackController.controller !== controller) return
+                poll?.cancel()
+                poll = null
+                controller.removeListener(listener)
+                this@PlaybackController.controller = null
+                mutable.value = PlaybackUi(error = context.localizedText(R.string.playback_disconnected))
                 mutableSleepTimer.value = SleepTimerState.Off
+                scope.launch {
+                    delay(350)
+                    retryConnection()
+                }
             }
         })
         .buildAsync()
@@ -96,17 +110,14 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
             update(refreshQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED))
         }
     }
-    private val poll = scope.launch {
-        while (isActive) {
-            update()
-            delay(350)
-        }
+    init {
+        observeConnection(future)
     }
 
-    init {
-        future.addListener({
-            if (!closed) {
-                runCatching { future.get() }.onSuccess {
+    private fun observeConnection(attempt: com.google.common.util.concurrent.ListenableFuture<MediaController>) {
+        attempt.addListener({
+            if (!closed && future === attempt) {
+                runCatching { attempt.get() }.onSuccess {
                     controller = it
                     mutableSleepTimer.value = it.sessionExtras.sleepTimerState()
                     it.addListener(listener)
@@ -116,6 +127,14 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
                 }
             }
         }, mainExecutor)
+    }
+
+    internal fun retryConnection() {
+        if (closed || controller?.isConnected == true || !future.isDone) return
+        val previous = future
+        future = connect()
+        MediaController.releaseFuture(previous)
+        observeConnection(future)
     }
 
     private fun update(refreshQueue: Boolean = false) {
@@ -169,6 +188,18 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
             mediaItemTransition = mediaItemTransition,
             previousTrackTransition = previousTrackTransition,
         )
+        if (!player.isPlaying) {
+            poll?.cancel()
+            poll = null
+        } else if (poll?.isActive != true) {
+            poll = scope.launch {
+                while (isActive) {
+                    delay(350)
+                    val position = player.currentPosition.coerceAtLeast(0)
+                    mutable.value = mutable.value.copy(position = position)
+                }
+            }
+        }
     }
 
     private fun connectedPlayer(): MediaController? = controller?.takeIf { it.isConnected }
@@ -197,7 +228,8 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
     }
 
     internal suspend fun saveForUpdate() {
-        val player = withContext(Dispatchers.IO) { future.get(8, TimeUnit.SECONDS) }
+        val pending = withContext(Dispatchers.Main.immediate) { future }
+        val player = withContext(Dispatchers.IO) { pending.get(8, TimeUnit.SECONDS) }
         val request = withContext(Dispatchers.Main.immediate) {
             check(player.isConnected)
             check(player.availableSessionCommands.contains(saveForUpdateCommand))
@@ -310,8 +342,8 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
         return skip(index)
     }
 
-    internal fun editorTrackIsQueued(uri: String): Boolean {
-        val player = connectedPlayer() ?: return true
+    internal fun editorTrackIsQueued(uri: String): Boolean? {
+        val player = connectedPlayer()?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_TIMELINE) } ?: return null
         return (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == uri }
     }
 
@@ -392,7 +424,7 @@ class PlaybackController(private val context: Context, scope: CoroutineScope) {
 
     fun close() {
         closed = true
-        poll.cancel()
+        poll?.cancel()
         controller?.removeListener(listener)
         controller = null
         MediaController.releaseFuture(future)

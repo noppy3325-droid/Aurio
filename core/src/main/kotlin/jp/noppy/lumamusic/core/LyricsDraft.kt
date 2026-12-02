@@ -6,6 +6,7 @@ data class LyricsDraft(
     val lines: List<LyricLine> = emptyList(),
     val headers: List<String> = emptyList(),
     val selected: Int = 0,
+    val requiresSync: Boolean = false,
 ) {
     val timedCount get() = lines.count { it.timeMs != null }
 
@@ -13,7 +14,7 @@ data class LyricsDraft(
         if (index !in lines.indices) return this
         val updated = lines.toMutableList().apply { this[index] = this[index].copy(timeMs = timeMs) }
         val next = if (advance) (index + 1).coerceAtMost(lines.lastIndex) else index
-        return copy(lines = updated, selected = next)
+        return copy(lines = updated, selected = next, requiresSync = requiresSync || timeMs != null || timedCount > 0)
     }
 
     fun shift(deltaMs: Long) = copy(lines = lines.map { line ->
@@ -24,16 +25,20 @@ data class LyricsDraft(
         val times = lines.mapNotNull { it.timeMs }
         if (times.any { it < 0 || durationMs > 0 && it > durationMs }) add(LyricsIssue.OUT_OF_RANGE)
         if (times.zipWithNext().any { (first, second) -> first > second }) add(LyricsIssue.OUT_OF_ORDER)
-        if (times.isNotEmpty() && lines.any { it.timeMs == null && it.text.isNotBlank() }) add(LyricsIssue.UNTIMED)
+        if ((requiresSync || times.isNotEmpty()) &&
+            (times.isEmpty() || lines.any { it.timeMs == null && it.text.isNotBlank() })) add(LyricsIssue.UNTIMED)
     }
 
     fun plainText() = lines.joinToString("\n") { it.text }
 
+    fun withoutTiming() = copy(lines = lines.map { it.copy(timeMs = null) }, requiresSync = false)
+
     fun toLrc(title: String, artist: String): String {
         require(issues(0).isEmpty())
-        val prefix = headers.filterNot { it.startsWith("[ti:", true) || it.startsWith("[ar:", true) }
-        val metadata = listOf("[ti:${title.lineSequence().first()}]", "[ar:${artist.lineSequence().first()}]")
-        return (metadata + prefix + lines.map { line ->
+        val metadata = listOf("ti" to title, "ar" to artist).filter { (key, _) ->
+            headers.none { it.startsWith("[$key:", true) }
+        }.map { (key, value) -> "[$key:${value.lineSequence().first()}]" }
+        return (metadata + headers + lines.map { line ->
             line.timeMs?.let { "[${formatLyricTime(it)}]${line.text}" } ?: line.text
         }).joinToString("\n")
     }
@@ -53,7 +58,7 @@ data class LyricsDraft(
                 else null
             } ?: 0
             for (line in source.lines()) {
-                if (header.matches(line)) {
+                if (header.matches(line) || (tag.matchAt(line, 0) == null && metadata.matches(line))) {
                     if (!line.startsWith("[offset:", true)) headers.add(line)
                     continue
                 }
@@ -67,8 +72,13 @@ data class LyricsDraft(
                 if (times.isEmpty()) lines += LyricLine(null, line)
                 else times.forEach { lines += LyricLine(addTime(it, offset), line.substring(cursor)) }
             }
-            return LyricsDraft(lines, headers)
+            val sorted = lines.filter { it.timeMs != null }.sortedBy { it.timeMs }.iterator()
+            val invalidTimestamp = lines.any { it.timeMs == null && timestampLike.containsMatchIn(it.text) }
+            return LyricsDraft(lines.map { if (it.timeMs == null) it else sorted.next() }, headers, requiresSync = invalidTimestamp)
         }
+
+        private val metadata = Regex("^\\[[a-zA-Z][a-zA-Z0-9_-]*:.*]$")
+        private val timestampLike = Regex("^\\[-?\\d+:")
     }
 }
 

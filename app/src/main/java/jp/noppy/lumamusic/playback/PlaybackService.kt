@@ -362,12 +362,12 @@ class PlaybackService : MediaSessionService() {
                     // Until restore finishes, the saved snapshot is the authoritative queue.
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
-                val value = snapshot()
+                val checkpoint = app.playbackCheckpoints.submit(snapshot())
                 val saved = SettableFuture.create<SessionResult>()
                 val job = scope.launch {
                     try {
-                        app.settings.saveSnapshot(value)
-                        saved.set(SessionResult(SessionResult.RESULT_SUCCESS))
+                        val result = if (checkpoint.await()) SessionResult.RESULT_SUCCESS else SessionError.ERROR_IO
+                        saved.set(SessionResult(result))
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -426,6 +426,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private suspend fun restorePlayback() {
+        app.playbackCheckpoints.submit().await()
         val saved = app.settings.snapshot.first()
         // A new queue from the UI wins if it arrives while SAF files are being checked.
         if (player.mediaItemCount == 0) {
@@ -460,6 +461,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         restored = true
+        if (player.mediaItemCount > 0) save()
     }
 
     private fun updateProcessing() { app.output.processingIsUnchanged(DspRuntime.snapshot.get().config.mode == SoundMode.DIRECT && !DspRuntime.state.value.applied && player.volume == 1f && player.playbackParameters == PlaybackParameters.DEFAULT && !player.skipSilenceEnabled) }
@@ -515,7 +517,7 @@ class PlaybackService : MediaSessionService() {
                 shuffleCheckpoint = value.shuffleCheckpoint?.copy(inactiveSinceMillis = last.shuffleCheckpoint?.inactiveSinceMillis),
             ) == last) return
         lastScheduledSnapshot = value
-        scope.launch { app.settings.saveSnapshot(value) }
+        app.playbackCheckpoints.enqueue(value)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
     override fun onDestroy() {
@@ -523,7 +525,7 @@ class PlaybackService : MediaSessionService() {
         scope.cancel()
         if (::player.isInitialized && (restored || player.mediaItemCount > 0)) {
             val value = snapshot()
-            runBlocking(Dispatchers.IO) { app.settings.saveSnapshot(value) }
+            app.playbackCheckpoints.enqueue(value)
         }
         session?.release(); session = null
         if (::player.isInitialized) player.release()

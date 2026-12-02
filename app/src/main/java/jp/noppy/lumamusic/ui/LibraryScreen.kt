@@ -521,6 +521,7 @@ internal fun TrackRow(
     playlists: List<MusicPlaylist>,
     current: Boolean = false,
     playing: Boolean = false,
+    historyTime: String? = null,
 ) {
     LaunchedEffect(track.uri, track.modified, track.size, track.detailState) { vm.ensureDetails(track.uri) }
     val trackStatus = stringResource(if (playing) R.string.library_playing else R.string.library_current_track)
@@ -548,13 +549,17 @@ internal fun TrackRow(
                     color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 )
             }
-            TrackText(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (historyTime == null) {
+                TrackText(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                HistoryTrackByline(track.artist, historyTime)
+            }
         }
         if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites), tint = Rose, modifier = Modifier.size(14.dp))
         Box {
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {
-                EditTrackMenuItem { menu = false; vm.studio.value = StudioRoute(track) }
+                EditTrackMenuItem { menu = false; vm.openStudio(track) }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_play_next)) },
                     leadingIcon = { Icon(Icons.Rounded.SkipNext, null, Modifier.size(20.dp)) },
@@ -603,6 +608,25 @@ internal fun TrackRow(
         dismissLabel = stringResource(R.string.common_cancel),
         confirmEnabled = newPlaylist.isNotBlank(),
     ) { PlaylistNameField(newPlaylist) { newPlaylist = it } }
+}
+
+@Composable
+private fun HistoryTrackByline(artist: String, time: String) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 184.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TrackText(artist, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = color)
+                Text(time, style = style, color = color, maxLines = 1, softWrap = false)
+            }
+        } else {
+            Column {
+                TrackText(artist, style = MaterialTheme.typography.bodySmall, color = color)
+                Text(time, style = style, color = color)
+            }
+        }
+    }
 }
 
 @Composable private fun PlaylistHeader(vm: LumaViewModel, playlist: MusicPlaylist, onDeleted: () -> Unit) {
