@@ -29,7 +29,7 @@
     <string name="audio_device_description">%1$s ・ %2$s</string>
     <string name="sound_analysis_waiting">解析待ち</string>
     <string name="sound_analysis_tag_priority">%1$sタグ優先 / %2$s</string>
-    <string name="sound_dsp_unsupported">このPCM形式ではAurio DSPを利用できません</string>
+    <string name="sound_dsp_unsupported">このPCM形式ではRaffison DSPを利用できません</string>
     <string name="sound_analysis_failed">解析できませんでした</string>
     <string name="sound_analysis_album_waiting">アルバム解析待ち（全曲の完了が必要）</string>
     <string name="sound_analysis_album_estimate">アルバム推定LUFS（曲別ゲートの加重平均）</string>

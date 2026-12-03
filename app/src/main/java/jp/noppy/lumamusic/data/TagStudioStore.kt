@@ -87,12 +87,11 @@ internal class TagStudioStore(private val context: Context) {
 
     suspend fun write(
         uri: Uri, snapshot: TagSnapshot, values: Map<FieldKey, String>, artwork: TagArtworkEdit,
-        checkPlayback: suspend () -> Unit, publish: suspend (Long, Long, String?) -> Unit,
+        publish: suspend (Long, Long, String?) -> Unit,
         commit: (suspend (suspend () -> Unit) -> Unit)? = null,
     ) {
         val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
         if (!canWrite(uri)) throw TagStudioException(R.string.studio_tag_access)
-        checkPlayback()
         val backup = recoveryFile(uri, extension)
         val journal = journal(backup)
         if (recovery(uri) != TagRecovery.NONE) throw TagStudioException(R.string.studio_tag_recovery_failed)
@@ -132,14 +131,12 @@ internal class TagStudioStore(private val context: Context) {
             val writeBack: suspend () -> Unit = { withContext(NonCancellable) {
                 // A verified original is kept beyond the cache lifetime until the write finishes.
                 check(uriDigest(uri) == snapshot.sourceDigest) { "Track changed while staging" }
-                checkPlayback()
                 val record = TagWriteRecord(UUID.randomUUID().toString(), uri.toString(), snapshot.sourceDigest, resultDigest, false)
                 journal.write(record)
                 check(original.renameTo(backup))
                 var touched = false
                 try {
                     check(uriDigest(uri) == snapshot.sourceDigest) { "Track changed before writing" }
-                    checkPlayback()
                     journal.write(record.copy(writing = true))
                     writeTo(uri, working) { touched = true }
                     check(uriDigest(uri) == resultDigest)
@@ -200,7 +197,7 @@ internal class TagStudioStore(private val context: Context) {
         }
     }
 
-    suspend fun recover(uri: Uri, restore: Boolean, checkPlayback: suspend () -> Unit,
+    suspend fun recover(uri: Uri, restore: Boolean, commit: suspend (suspend () -> Unit) -> Unit,
         publish: suspend (Long, Long, String?) -> Unit) = withContext(NonCancellable) {
         val extension = extension(uri) ?: throw TagStudioException(R.string.studio_tag_unsupported)
         val backup = recoveryFile(uri, extension)
@@ -211,17 +208,17 @@ internal class TagStudioStore(private val context: Context) {
         try {
             if (restore) {
                 check(recovery(uri) == TagRecovery.RESTORE && record != null)
-                checkPlayback()
                 // Preserve an external edit or the interrupted data before an explicit restore.
                 val displaced = File(backup.parentFile, "${backup.name}.${record.id}.$current.displaced")
                 if (!displaced.isFile || displaced.digest() != current) {
                     copyFrom(uri, displaced)
                     check(displaced.digest() == current)
                 }
-                check(uriDigest(uri) == current && backup.digest() == record.original)
-                checkPlayback()
-                writeTo(uri, backup) {}
-                check(uriDigest(uri) == record.original)
+                commit {
+                    check(uriDigest(uri) == current && backup.digest() == record.original)
+                    writeTo(uri, backup) {}
+                    check(uriDigest(uri) == record.original)
+                }
             } else {
                 check(recovery(uri) == TagRecovery.RECONCILE)
             }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 90" role="img" aria-label="Raffison">
+    <path d="M24 76V15H49C78 15 78 48 49 48H24" stroke="#F5F5F5" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M43 48L69 76" stroke="#F5F5F5" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78 31V54M87 38V47" stroke="#F5F5F5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -89,8 +89,8 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
         item {
             SoundCard(null) {
                 ChoiceStrip {
-                    CraftedChoiceChip("Aurio Direct", selected = !active) { save(config.copy(mode = SoundMode.DIRECT)) }
-                    CraftedChoiceChip("Aurio Enhance", selected = active) { save(config.copy(mode = SoundMode.ENHANCE)) }
+                    CraftedChoiceChip(stringResource(R.string.sound_mode_direct_name), selected = !active) { save(config.copy(mode = SoundMode.DIRECT)) }
+                    CraftedChoiceChip(stringResource(R.string.sound_mode_enhance_name), selected = active) { save(config.copy(mode = SoundMode.ENHANCE)) }
                 }
                 CraftedNote(stringResource(if (active) R.string.sound_enhance_description else R.string.sound_direct_description))
             }
@@ -205,7 +205,7 @@ fun SoundSettingsScreen(vm: LumaViewModel, onOutput: () -> Unit, onClose: () -> 
             }
         }
         item {
-            SoundCard("Aurio Auto") {
+            SoundCard(stringResource(R.string.sound_mode_auto_name)) {
                 SoundSwitch(stringResource(R.string.sound_auto_switch), config.autoEnabled, canEdit) { save(config.copy(autoEnabled = it)) }
                 CraftedNote(stringResource(R.string.sound_auto_help))
                 val analysis = status.analysis.resolve()

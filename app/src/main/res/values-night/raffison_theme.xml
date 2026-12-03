@@ -1,0 +1,5 @@
+<resources>
+    <color name="raffison_launch_background">#101114</color>
+    <color name="raffison_native_accent">#A8BED2</color>
+    <bool name="raffison_light_system_bars">false</bool>
+</resources>

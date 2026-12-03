@@ -17,6 +17,6 @@
     <string name="sound_comparison_trim">Lower Enhance volume</string>
     <string name="sound_comparison_help">Switch between Direct and Enhance at similar listening levels. Use the device volume controls to adjust Direct playback.</string>
     <string name="sound_enhance_description">Adjusts the decoded audio. Playback may be quieter to help prevent clipping.</string>
-    <string name="sound_direct_description">Bypasses Aurio audio effects. Output follows Android and the connected device settings.</string>
+    <string name="sound_direct_description">Bypasses Raffison audio effects. Output follows Android and the connected device settings.</string>
     <string name="sound_input_gain">DSP input gain %1$s dB. Sample peak protection is active.</string>
 </resources>

@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object LumaColors {
-    val Accent = Color(0xFFAD3050)
     val Light = Color(0xFFF5F5F7)
     val Dark = Color(0xFF101114)
 }
@@ -70,11 +69,19 @@ val LumaTypography = Typography(
 
 private val lightInk = Color(0xFF17171B)
 private val darkInk = Color(0xFFF4F4F6)
+private val lightAccent = Color(0xFF455D73)
+private val darkAccent = Color(0xFFA8BED2)
+private val lightOnAccent = Color.White
+private val darkOnAccent = Color(0xFF14171B)
+private val lightAccentContainer = Color(0xFFE8EEF3)
+private val darkAccentContainer = Color(0xFF293A49)
+private val lightOnAccentContainer = Color(0xFF3D5368)
+private val darkOnAccentContainer = Color(0xFFE3EDF5)
 private val aurioLightColors = lightColorScheme(
-    primary = LumaColors.Accent, onPrimary = Color.White,
-    primaryContainer = Color(0xFFF9DCE3), onPrimaryContainer = Color(0xFF70223A),
-    secondary = Color(0xFF6F5260), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF0E2E8), onSecondaryContainer = lightInk,
+    primary = lightAccent, onPrimary = lightOnAccent,
+    primaryContainer = lightAccentContainer, onPrimaryContainer = lightOnAccentContainer,
+    secondary = lightAccent, onSecondary = lightOnAccent,
+    secondaryContainer = lightAccentContainer, onSecondaryContainer = lightOnAccentContainer,
     tertiary = Color(0xFF55636A), onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE3E9EC), onTertiaryContainer = lightInk,
     background = LumaColors.Light, onBackground = lightInk,
@@ -85,13 +92,13 @@ private val aurioLightColors = lightColorScheme(
     surfaceContainer = Color(0xFFF0F0F3), surfaceContainerHigh = Color(0xFFEAEAEF),
     surfaceContainerHighest = Color(0xFFE4E4EA),
     outline = Color(0xFF747580), outlineVariant = Color(0xFFD8D8E0),
-    inverseSurface = Color(0xFF292A30), inverseOnSurface = darkInk, inversePrimary = Color(0xFFF69BB1),
+    inverseSurface = Color(0xFF292A30), inverseOnSurface = darkInk, inversePrimary = darkAccent,
 )
 private val aurioDarkColors = darkColorScheme(
-    primary = Color(0xFFF698AE), onPrimary = Color(0xFF491024),
-    primaryContainer = Color(0xFF5D2335), onPrimaryContainer = Color(0xFFFFD9E2),
-    secondary = Color(0xFFD9B5C2), onSecondary = Color(0xFF38232C),
-    secondaryContainer = Color(0xFF3E3038), onSecondaryContainer = darkInk,
+    primary = darkAccent, onPrimary = darkOnAccent,
+    primaryContainer = darkAccentContainer, onPrimaryContainer = darkOnAccentContainer,
+    secondary = darkAccent, onSecondary = darkOnAccent,
+    secondaryContainer = darkAccentContainer, onSecondaryContainer = darkOnAccentContainer,
     tertiary = Color(0xFFB6C9D0), onTertiary = Color(0xFF233137),
     tertiaryContainer = Color(0xFF334249), onTertiaryContainer = darkInk,
     background = LumaColors.Dark, onBackground = darkInk,
@@ -102,7 +109,7 @@ private val aurioDarkColors = darkColorScheme(
     surfaceContainer = Color(0xFF22232A), surfaceContainerHigh = Color(0xFF2C2D34),
     surfaceContainerHighest = Color(0xFF373840),
     outline = Color(0xFF9D9EAA), outlineVariant = Color(0xFF42434C),
-    inverseSurface = Color(0xFFE8E8ED), inverseOnSurface = lightInk, inversePrimary = LumaColors.Accent,
+    inverseSurface = Color(0xFFE8E8ED), inverseOnSurface = lightInk, inversePrimary = lightAccent,
 )
 private val aurioMaterialShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

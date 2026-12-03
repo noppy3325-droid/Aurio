@@ -85,10 +85,6 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         library.entries.map { rows -> rows.map { it.trackUri }.toSet() }.distinctUntilChanged(),
         ::RecommendationInputs,
     )
-    private val lastHistoryById = history.map { rows ->
-        // The recent list is ordered newest first, including rows from the old DB.
-        buildMap { rows.forEach { putIfAbsent(stableTrackId(it.trackUri), it.playedAt) } }
-    }
     private val homeRefresh = merge(refreshHomeAt, flow {
         while (true) {
             emit(SystemClock.elapsedRealtime())
@@ -96,14 +92,17 @@ class LumaViewModel(application: Application) : AndroidViewModel(application) {
         }
     })
     internal val homeFeed = combine(
-        recommendationInputs, playbackStats, lastHistoryById, homeRefresh
-    ) { (tracks, refs, favorites, playlistTracks), stats, lastHistory, refresh ->
+        recommendationInputs, playbackStats, history, homeRefresh
+    ) { (tracks, refs, favorites, playlistTracks), stats, historyRows, refresh ->
+        // History is ordered newest first, including records restored from the old database.
+        val lastHistory = buildMap { historyRows.forEach { putIfAbsent(stableTrackId(it.trackUri), it.playedAt) } }
         val canRead = app.contentResolver.persistedUriPermissions.asSequence()
             .filter { it.isReadPermission }.map { it.uri.toString() }.toSet()
         val availableUris = refs.asSequence().filter { it.folderUri in canRead }.map { it.trackUri }.toSet()
         val candidates = tracks.filter { it.uri in availableUris }
         recommendHome(
             candidates, stats, lastHistory, favorites, playlistTracks, System.currentTimeMillis(),
+            recent = recentHomeTracks(tracks, historyRows, ::stableTrackId),
             isAvailable = { hasReadableDocument(it, refresh) }, trackId = ::stableTrackId
         )
     }.flowOn(Dispatchers.IO)

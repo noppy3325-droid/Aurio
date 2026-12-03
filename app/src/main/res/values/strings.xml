@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name" translatable="false">Aurio</string>
+    <string name="app_name" translatable="false">Raffison</string>
     <string name="icon_settings">アプリアイコン</string>
-    <string name="icon_rose">ローズ（標準）</string>
-    <string name="icon_sapphire">サファイア</string>
-    <string name="icon_jade">ジェイド</string>
-    <string name="icon_amethyst">アメジスト</string>
+    <string name="icon_rose">ポーセリン（標準）</string>
+    <string name="icon_sapphire">グラファイト</string>
+    <string name="icon_jade">シルバー</string>
+    <string name="icon_amethyst">チャコール</string>
     <string name="icon_change_failed">アイコンを変更できませんでした。もう一度お試しください。</string>
     <string name="studio_lyrics">歌詞を編集</string>
     <string name="studio_progress">%1$d / %2$d 行</string>
@@ -72,7 +72,7 @@
     <string name="studio_embedded_plain">埋め込み歌詞</string>
     <string name="studio_tag_unsupported">この形式のタグは編集できません。</string>
     <string name="studio_tag_access">楽曲ファイルを書き込めません。設定から音楽フォルダーを追加し直してアクセスを許可してください。</string>
-    <string name="studio_tag_active">再生キューにある曲は書き込めません。この曲が入っていないキューに切り替えてください。</string>
+    <string name="studio_tag_active">再生中のファイルを開放できませんでした。少し待ってから保存し直してください。</string>
     <string name="studio_tag_save_failed">楽曲ファイルへ保存できませんでした。形式、アクセス権、空き容量を確認してください。</string>
     <string name="studio_tag_external_change">楽曲ファイルが変更されました。画面を開き直してください。</string>
     <string name="studio_tag_recovery_failed">元の楽曲を戻せませんでした。復旧用のコピーはアプリ内に残っています。</string>
@@ -88,7 +88,6 @@
     <string name="studio_artwork_add">ジャケットを追加</string>
     <string name="studio_retry">もう一度確認</string>
     <string name="studio_cover_pick_again">画像を読み込めません。ジャケットを選び直してください。</string>
-    <string name="studio_tag_connection">再生サービスに接続できません。接続が戻ってから保存してください。</string>
     <string name="studio_tag_read_failed">楽曲情報を読み込めません。ファイルを開けるか確認してください。</string>
     <string name="studio_tag_storage">復旧用コピーを保存する空き容量が不足しています。</string>
     <string name="studio_tag_recovery_pending">前回の書き込みを確認してください。復旧が完了すると編集できます。</string>

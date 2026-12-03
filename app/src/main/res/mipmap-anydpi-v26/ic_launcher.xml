@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/launcher_rose" />
-    <foreground android:drawable="@drawable/aurio_launcher_rose" />
-    <monochrome android:drawable="@drawable/ic_aurio_monochrome" />
+    <foreground android:drawable="@drawable/raffison_mark_light" />
+    <monochrome android:drawable="@drawable/raffison_themed_icon" />
 </adaptive-icon>

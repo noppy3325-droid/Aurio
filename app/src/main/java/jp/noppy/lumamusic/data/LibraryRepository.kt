@@ -16,6 +16,7 @@ import androidx.room.withTransaction
 import jp.noppy.lumamusic.R
 import jp.noppy.lumamusic.core.readEmbeddedTags
 import jp.noppy.lumamusic.localizedText
+import jp.noppy.lumamusic.playback.PlaybackFileAccess
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +35,11 @@ import java.util.concurrent.atomic.AtomicLong
 data class ScanMetrics(val enumerationMs: Long = 0, val metadataMs: Long = 0, val artworkMs: Long = 0, val dbMs: Long = 0, val firstPublishedMs: Long? = null, val totalMs: Long = 0, val parsed: Int = 0, val cached: Int = 0, val queries: Int = 0, val filteringMs: Long = 0)
 data class ScanState(val running: Boolean = false, val count: Int = 0, val message: String? = null, val stage: String = "IDLE", val status: String = "IDLE", val metadataDone: Int = 0, val metrics: ScanMetrics = ScanMetrics())
 
-class LibraryRepository(private val context: Context, private val db: LibraryDatabase) {
+class LibraryRepository internal constructor(
+    private val context: Context,
+    private val db: LibraryDatabase,
+    private val playbackFiles: PlaybackFileAccess = PlaybackFileAccess(),
+) {
     val dao = db.library()
     val tracks = dao.tracks()
     val folders = dao.folders()
@@ -333,24 +338,29 @@ class LibraryRepository(private val context: Context, private val db: LibraryDat
 
     internal suspend fun saveTrackTags(
         track: Track, snapshot: TagSnapshot, values: Map<org.jaudiotagger.tag.FieldKey, String>,
-        artwork: TagArtworkEdit, checkPlayback: suspend () -> Unit,
+        artwork: TagArtworkEdit,
     ) = withContext(Dispatchers.IO) {
         tagEdits.getOrPut(track.uri) { Mutex() }.withLock {
             val uri = Uri.parse(track.uri)
-            tagStudio.write(uri, snapshot, values, artwork, checkPlayback,
+            tagStudio.write(uri, snapshot, values, artwork,
                 publish = { length, modified, embedded -> publishTags(track.uri, length, modified, embedded) },
-                commit = { operation -> scanMutex.withLock { lock(track.uri).withLock { operation() } } },
+                commit = { operation ->
+                    scanMutex.withLock { lock(track.uri).withLock { playbackFiles.withWriteAccess(uri, operation) } }
+                },
             )
         }
         ensureDetails(track.uri)
     }
 
-    internal suspend fun recoverTrackTags(track: Track, restore: Boolean, checkPlayback: suspend () -> Unit) =
+    internal suspend fun recoverTrackTags(track: Track, restore: Boolean) =
         withContext(Dispatchers.IO) {
             tagEdits.getOrPut(track.uri) { Mutex() }.withLock {
                 scanMutex.withLock {
                     lock(track.uri).withLock {
-                        tagStudio.recover(Uri.parse(track.uri), restore, checkPlayback) { length, modified, embedded ->
+                        val uri = Uri.parse(track.uri)
+                        tagStudio.recover(uri, restore, commit = { operation ->
+                            playbackFiles.withWriteAccess(uri, operation)
+                        }) { length, modified, embedded ->
                             publishTags(track.uri, length, modified, embedded)
                         }
                     }

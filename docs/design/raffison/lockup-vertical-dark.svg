@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 430" role="img" aria-label="Raffison. Sound, refined.">
+  <rect width="100%" height="100%" fill="#101114"/>
+  <g transform="translate(130 31) scale(2)">
+    <path d="M24 76V15H49C78 15 78 48 49 48H24" stroke="#F5F5F5" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M43 48L69 76" stroke="#F5F5F5" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78 31V54M87 38V47" stroke="#F5F5F5" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle">
+    <text x="240" y="290" fill="#F5F5F5" font-size="64" font-weight="400" letter-spacing="4.6">Raffison</text>
+    <text x="240" y="342" fill="#B3B3BE" font-size="24" letter-spacing="1">Sound, refined.</text>
+  </g>
+</svg>

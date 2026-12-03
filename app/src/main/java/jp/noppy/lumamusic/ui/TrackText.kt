@@ -18,6 +18,7 @@ internal fun TrackText(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
     color: Color = Color.Unspecified,
+    maxLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     Text(
@@ -25,8 +26,8 @@ internal fun TrackText(
         modifier = modifier,
         style = style,
         color = color,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = maxLines,
+        softWrap = maxLines > 1,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = onTextLayout,
     )

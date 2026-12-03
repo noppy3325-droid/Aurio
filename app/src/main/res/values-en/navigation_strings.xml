@@ -10,7 +10,7 @@
     <string name="settings_mode_standard">Standard playback</string>
     <string name="settings_mode_usb">Prefer matching USB format</string>
     <string name="settings_mode_bit_perfect">Try bit-perfect playback</string>
-    <string name="settings_mode_fallback">Aurio uses standard Android playback when the format or settings cannot be applied.</string>
+    <string name="settings_mode_fallback">Raffison uses standard Android playback when the format or settings cannot be applied.</string>
     <string name="settings_folders">Music folders</string>
     <string name="settings_remove_folder">Remove music folder</string>
     <string name="common_add">Add</string>
@@ -43,7 +43,7 @@
     <string name="settings_background_open">Background playback settings</string>
     <string name="settings_background_help">If playback stops, check battery optimization and background restrictions in system settings.</string>
     <string name="settings_volume_warning">Check the output volume</string>
-    <string name="settings_bit_perfect_warning">Aurio tries bit-perfect playback on supported devices. Software volume and audio effects may be bypassed. Check volume on the headphones or DAC. Unverified output is labeled as such.</string>
+    <string name="settings_bit_perfect_warning">Raffison tries bit-perfect playback on supported devices. Software volume and audio effects may be bypassed. Check volume on the headphones or DAC. Unverified output is labeled as such.</string>
     <string name="settings_bit_perfect_confirm">Try bit-perfect playback</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_close">Close</string>

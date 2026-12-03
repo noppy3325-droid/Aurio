@@ -342,11 +342,6 @@ class PlaybackController(private val context: Context, private val scope: Corout
         return skip(index)
     }
 
-    internal fun editorTrackIsQueued(uri: String): Boolean? {
-        val player = connectedPlayer()?.takeIf { it.isCommandAvailable(Player.COMMAND_GET_TIMELINE) } ?: return null
-        return (0 until player.mediaItemCount).any { player.getMediaItemAt(it).mediaId == uri }
-    }
-
     fun seek(position: Long, expectedMediaId: String?, expectedIndex: Int): Boolean {
         val player = connectedPlayer() ?: return false
         if (!player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||

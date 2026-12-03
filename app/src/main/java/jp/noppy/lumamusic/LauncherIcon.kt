@@ -12,10 +12,10 @@ internal enum class LauncherIcon(
     @StringRes val label: Int,
     @DrawableRes val preview: Int,
 ) {
-    ROSE("MainActivity", R.string.icon_rose, R.drawable.aurio_logo_rose),
-    SAPPHIRE("LauncherSapphire", R.string.icon_sapphire, R.drawable.aurio_logo_sapphire),
-    JADE("LauncherJade", R.string.icon_jade, R.drawable.aurio_logo_jade),
-    AMETHYST("LauncherAmethyst", R.string.icon_amethyst, R.drawable.aurio_logo_amethyst);
+    ROSE("MainActivity", R.string.icon_rose, R.drawable.raffison_icon_porcelain),
+    SAPPHIRE("LauncherSapphire", R.string.icon_sapphire, R.drawable.raffison_icon_graphite),
+    JADE("LauncherJade", R.string.icon_jade, R.drawable.raffison_icon_silver),
+    AMETHYST("LauncherAmethyst", R.string.icon_amethyst, R.drawable.raffison_icon_charcoal);
 
     fun component(context: Context) = ComponentName(context.packageName, "${AurioActivity::class.java.name.substringBeforeLast('.')}.$alias")
 

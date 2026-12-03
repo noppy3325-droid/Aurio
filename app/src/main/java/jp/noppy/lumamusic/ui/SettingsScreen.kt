@@ -67,8 +67,8 @@ fun SettingsScreen(
     val selectedGlass = GlassQuality.entries.firstOrNull { it.name == prefs.glassQuality } ?: GlassQuality.HIGH
     val selectedAppearance = appearanceOptions.firstOrNull { it.first == prefs.theme } ?: appearanceOptions.first()
     val soundMode = when (soundConfig?.mode) {
-        SoundMode.ENHANCE -> "Aurio Enhance"
-        SoundMode.DIRECT -> "Aurio Direct"
+        SoundMode.ENHANCE -> stringResource(R.string.sound_mode_enhance_name)
+        SoundMode.DIRECT -> stringResource(R.string.sound_mode_direct_name)
         null -> null
     }
     val selectedPlaybackLabel = playbackOptions.first { it.first == prefs.mode }.second
@@ -181,7 +181,7 @@ fun SettingsScreen(
             CraftedNote(stringResource(R.string.settings_media_session), Modifier.padding(16.dp))
         }
         CraftedGroup(stringResource(R.string.crafted_app_information)) {
-            CraftedRow("Aurio", value = BuildConfig.VERSION_NAME)
+            CraftedRow(stringResource(R.string.app_name), value = BuildConfig.VERSION_NAME)
         }
     }
 

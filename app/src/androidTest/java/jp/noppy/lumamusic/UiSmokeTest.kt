@@ -1113,8 +1113,8 @@ class UiSmokeTest {
             screenshot("06-lyrics")
             click("歌詞")
             click("サウンド")
-            eventually("sound route") { textPresent("Aurio Enhance") }
-            click("Aurio Enhance")
+            eventually("sound route") { textPresent("Raffison Enhance") }
+            click("Raffison Enhance")
             eventually("Enhance saves") { runBlocking { app.settings.soundSettings.first().mode == SoundMode.ENHANCE } }
             app.settings.saveSound(DspConfig(mode = SoundMode.ENHANCE, bands = listOf(-1f, 0f, 0f, .5f, 1f, 1.5f, 1f, .5f, 0f, -1f), preset = "カスタム"))
             main { player.play() }

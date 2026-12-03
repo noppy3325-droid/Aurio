@@ -1,5 +1,6 @@
 package jp.noppy.lumamusic.ui
 
+import jp.noppy.lumamusic.data.PlayHistory
 import jp.noppy.lumamusic.data.Track
 import jp.noppy.lumamusic.data.TrackPlaybackStats
 import kotlin.math.ln1p
@@ -11,9 +12,19 @@ internal data class HomeRecommendations(
     val featured: List<String> = emptyList(),
     val frequent: List<String> = emptyList(),
     val rediscover: List<String> = emptyList(),
+    val recent: List<String> = emptyList(),
     val personalized: Boolean = false,
     val ready: Boolean = false,
 )
+
+internal fun recentHomeTracks(tracks: List<Track>, history: List<PlayHistory>, trackId: (String) -> String): List<String> {
+    val byUri = tracks.associateBy { it.uri }
+    val byId by lazy(LazyThreadSafetyMode.NONE) { tracks.associateBy { trackId(it.uri) } }
+    return history.asSequence()
+        .mapNotNull { byUri[it.trackUri] ?: byId[trackId(it.trackUri)] }
+        .distinctBy { trackId(it.uri) }
+        .take(6).map { it.uri }.toList()
+}
 
 internal fun recommendHome(
     tracks: List<Track>,
@@ -22,6 +33,7 @@ internal fun recommendHome(
     favorites: Set<String>,
     playlistTracks: Set<String>,
     now: Long,
+    recent: List<String> = emptyList(),
     isAvailable: (Track) -> Boolean = { true },
     trackId: (String) -> String,
 ): HomeRecommendations {
@@ -64,14 +76,19 @@ internal fun recommendHome(
         }
         return selection.uris
     }
-    val frequentShelf = pickFrom(listOf(frequent), 6)
+    val recentIds = recent.mapTo(mutableSetOf(), trackId)
+    // Keep the original listening signals for recommendations when the frequent shelf is filtered.
+    val unfilteredFrequent = pickFrom(listOf(frequent), 6)
+    val frequentShelf = if (unfilteredFrequent.any { identities.getValue(it) in recentIds }) {
+        pickFrom(listOf(frequent.filterNot { identities.getValue(it.uri) in recentIds }), 6)
+    } else unfilteredFrequent
     val rediscoverShelf = pickFrom(listOf(rediscover), 6)
-    val personalized = frequentShelf.isNotEmpty()
-    val frequentIds = frequentShelf.mapTo(mutableSetOf(), identities::getValue)
+    val personalized = unfilteredFrequent.isNotEmpty()
+    val frequentIds = (unfilteredFrequent + frequentShelf).mapTo(mutableSetOf(), identities::getValue)
     val favoriteIds = favorites.mapTo(mutableSetOf(), trackId)
     val playlistIds = playlistTracks.mapTo(mutableSetOf(), trackId)
     // Use the strongest listening signal for each artist so duplicate copies cannot add weight.
-    val frequentUris = frequentShelf.toSet()
+    val frequentUris = unfilteredFrequent.toSet()
     val artistAffinity = ranked.asSequence()
         .filter { it.track.uri in frequentUris }
         .mapNotNull { candidate -> candidate.track.knownArtist()?.let { it to candidate.affinity } }
@@ -98,7 +115,7 @@ internal fun recommendHome(
     val all = recommendations.map { it.track }
     val unplayed = recommendations.filter { it.unplayed }.map { it.track }
     val featured = pickFrom(listOf(all, all, unplayed), 10)
-    return HomeRecommendations(featured, frequentShelf, rediscoverShelf, personalized, ready = true)
+    return HomeRecommendations(featured, frequentShelf, rediscoverShelf, recent, personalized, ready = true)
 }
 
 private fun Track.knownArtist() = artist.takeUnless { it.isBlank() || it == "不明なアーティスト" }

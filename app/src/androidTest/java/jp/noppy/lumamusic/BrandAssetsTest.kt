@@ -27,7 +27,7 @@ class BrandAssetsTest {
         val selected = LauncherIcon.selected(context)
         val entry = launcher.getActivityList(context.packageName, Process.myUserHandle()).single()
         assertEquals(selected.component(context), entry.componentName)
-        assertEquals("Aurio", entry.label.toString())
+        assertEquals("Raffison", entry.label.toString())
 
         // HyperOS can return a flattened, themed bitmap to launcher clients.
         writeBrandArtwork(context, "launcher-installed.png", entry.getIcon(0), size = 192)
@@ -56,7 +56,7 @@ class BrandAssetsTest {
                 assertEquals(icon, LauncherIcon.selected(context))
                 val entry = launcher.getActivityList(context.packageName, Process.myUserHandle()).single()
                 assertEquals(icon.component(context), entry.componentName)
-                assertEquals("Aurio", entry.label.toString())
+                assertEquals("Raffison", entry.label.toString())
                 val info = context.packageManager.getActivityInfo(entry.componentName, 0)
                 assertEquals(LauncherEntryActivity::class.java.name, info.targetActivity)
                 assertTrue("Launcher resources must differ between colors", resources.add(info.iconResource))

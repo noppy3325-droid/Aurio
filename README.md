@@ -1,26 +1,26 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/aurio_logo_rose.webp" width="132" alt="Aurioのロゴ">
+<img src="docs/design/raffison/lockup-horizontal-light.svg" width="420" alt="Raffison · Sound, refined.">
 
-# Aurio
+# Raffison
 
-Aurioは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
+音を、洗練する。
 
-[v1.9.5 APKをダウンロード](https://github.com/noppy3325-droid/Aurio/releases/download/v1.9.5/Aurio-1.9.5.apk) · [リリース一覧](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
+Raffisonは端末に保存した曲を聴くためのAndroid向け音楽プレイヤーです。曲を整理し、再生記録を振り返りながら、10バンドEQとフィルターで音を調整できます。
 
-[v2.0.0 先行版のAPK](https://github.com/noppy3325-droid/Aurio/releases/download/v2.0.0/Aurio-2.0.0.apk)
+[公開済みリリース](https://github.com/noppy3325-droid/Aurio/releases) · [使い始める](#使い始める)
 
 Android 10以上 · オフライン再生 · オープンソース
 
 </div>
 
+2.1.0でアプリ名をAurioからRaffisonに変更しました。名前の由来はフランス語の *raffiné*（洗練された）と *son*（音）です。同じ署名の旧版から上書き更新できます。
+
 ## 画面
 
-| ライブラリ | 再生画面 | サウンド |
-|:---:|:---:|:---:|
-| <img src="docs/qa/soft-matte-v1.9.4/after/library-compact.png" width="250" alt="丸いタブボタンとミニプレイヤーを横一列に表示したライブラリ"> | <img src="docs/qa/soft-matte-v1.9.4/after/light-normal-close-100.png" width="250" alt="ジャケットの色が広がる再生画面"> | <img src="docs/qa/crafted-v1.9.0/after/sound.png" width="250" alt="サウンド画面のイコライザー"> |
-
-<img src="docs/qa/crafted-v1.9.2/after/standby.png" width="760" alt="横置きスタンバイ。左にジャケットを載せたレコード盤と針、右に再生操作">
+| 起動 | ライブラリ | 再生画面 | 設定 |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/raffison-v2.1.0/launch-light.png" width="195" alt="Raffisonの起動画面"> | <img src="docs/screenshots/raffison-v2.1.0/library-light.png" width="195" alt="ライブラリの楽曲一覧"> | <img src="docs/screenshots/raffison-v2.1.0/player-light.png" width="195" alt="ジャケットの色が広がる再生画面"> | <img src="docs/screenshots/raffison-v2.1.0/settings-light.png" width="195" alt="Raffisonの設定画面"> |
 
 *画面の楽曲名とアートワークはテスト用に生成したものです。*
 
@@ -34,13 +34,13 @@ Android 10以上 · オフライン再生 · オープンソース
 - **シャッフルを楽しむ** — ライブラリの「楽曲」で、並べ替えの隣にあるシャッフルアイコンを押すと長押しの案内が出ます。そのまま3秒押し続けると、ランダムに選んだ曲から再生します。キュー内の曲を一巡に一度ずつ再生し、停止から6時間以上経過して再開すると曲順を作り直します。
 - **音を調整する** — 10バンドEQと4種類のフィルターで低音や高音を調整し、好みの設定を保存できます。音量均一化、ステレオ幅、Directとの聴き比べにも対応しています。
 - **出力先を選ぶ** — 本体スピーカーや接続中のBluetooth、USBオーディオ機器を選べます。再生中の画面で実際の出力先も確認できます。
-- **見た目を変える** — ライト・ダーク表示、ガラスの描画品質、4色のアプリアイコンを設定できます。
+- **見た目を変える** — ライト・ダーク表示、ガラスの描画品質、4種類のモノクロアイコンを設定できます。
 
 設定の「デザイン」では、再生画面の音量バーを表示・非表示にできます。下部のナビとミニプレイヤーはテーマに合わせたソフトマット表示です。
 
 歌詞、リピート、バックグラウンド再生、通知やイヤホンからの再生操作にも対応しています。
 
-### 楽曲情報と同期歌詞（v2.0.0先行版）
+### 楽曲情報と同期歌詞
 
 楽曲の三点メニューにある「楽曲情報を編集」から曲名やジャケットなどを変更できます。書き込みを許可した端末内のフォルダーで、MP3・FLAC・M4A・Ogg Vorbisに対応します。
 
@@ -48,7 +48,7 @@ Android 10以上 · オフライン再生 · オープンソース
 
 ## 使い始める
 
-1. 上のダウンロードリンクからAPKを取得し、Android端末にインストールします。
+1. 公開済みリリースからAPKを取得し、Android端末にインストールします。
 2. アプリを開き、音楽の入ったフォルダーを選びます。
 3. ライブラリから曲を選んで再生します。フォルダーは設定から追加できます。
 
@@ -88,7 +88,7 @@ USBオーディオでは対応する形式がある場合にミキサーの設�
 
 再生画面の「サウンド」からEnhanceを選ぶと、10バンドEQに加えて低音・高音のカットや量を調整できます。グラフはEQとフィルターの効果を表示します。気に入った設定はプリセットに保存できます。
 
-同じくらいの音量で比較したい場合は「聴き比べの音量」でEnhanceを調整し、Directと切り替えます。DirectではAurioの音声補正をバイパスします。v1.6.0の計測結果と実機試験が残っている項目は[検証記録](docs/VERIFICATION-v1.6.0.md)をご覧ください。
+同じくらいの音量で比較したい場合は「聴き比べの音量」でEnhanceを調整し、Directと切り替えます。DirectではRaffisonの音声補正をバイパスします。v1.6.0の計測結果と実機試験が残っている項目は、検証記録にまとめています。 [v1.6.0の検証記録](docs/VERIFICATION-v1.6.0.md)
 
 ## 開発する
 
@@ -112,4 +112,4 @@ Windowsでは `./gradlew` の代わりに `gradlew.bat` を使います。デバ
 
 ## ライセンス
 
-Aurioのソースコードは[MIT License](LICENSE)で公開しています。同梱フォントとライブラリにはそれぞれのライセンスが適用されます。詳しくは[サードパーティ表記](THIRD_PARTY_NOTICES.md)をご覧ください。
+RaffisonのソースコードはMIT Licenseで公開しています。同梱フォントとライブラリにはそれぞれのライセンスが適用されます。 [MIT License](LICENSE) · [サードパーティ表記](THIRD_PARTY_NOTICES.md)

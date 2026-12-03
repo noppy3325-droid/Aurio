@@ -1,0 +1,6 @@
+<!-- From docs/design/raffison/symbol.svg. -->
+<resources>
+    <string name="raffison_path_outline" translatable="false">M24 76V15H49C78 15 78 48 49 48H24</string>
+    <string name="raffison_path_leg" translatable="false">M43 48L69 76</string>
+    <string name="raffison_path_waves" translatable="false">M78 31V54M87 38V47</string>
+</resources>

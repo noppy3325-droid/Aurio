@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="sound_mode_direct_name" translatable="false">Raffison Direct</string>
+    <string name="sound_mode_enhance_name" translatable="false">Raffison Enhance</string>
+    <string name="sound_mode_auto_name" translatable="false">Raffison Auto</string>
     <string name="sound_filters_title">フィルター</string>
     <string name="sound_filters_summary">曲やイヤホンに合わせて低音・高音の量や聴こえる帯域を調整できます。</string>
     <string name="sound_filter_high_pass">低音をカット</string>
@@ -17,6 +20,6 @@
     <string name="sound_comparison_trim">Enhanceの音量を下げる</string>
     <string name="sound_comparison_help">DirectとEnhanceを切り替え、同じ程度の音量で聴き比べられます。Directの音量は端末の音量ボタンで調整できます。</string>
     <string name="sound_enhance_description">EQなどで音を調整します。音割れを抑えるため、音量が下がることがあります。</string>
-    <string name="sound_direct_description">Aurioの音声補正をバイパスします。出力はAndroidと接続機器の設定に従います。</string>
+    <string name="sound_direct_description">Raffisonの音声補正をバイパスします。出力はAndroidと接続機器の設定に従います。</string>
     <string name="sound_input_gain">DSPの入力ゲイン %1$s dB。サンプルピークを保護します。</string>
 </resources>

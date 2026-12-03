@@ -28,9 +28,9 @@
     <string name="sound_dsp_status">Sound status</string>
     <string name="sound_dsp_waiting">Waiting for PCM input. Play audio to check the status.</string>
     <string name="sound_dsp_switch_direct">Switching to Direct</string>
-    <string name="sound_dsp_direct_off">Aurio Direct / Audio processing off</string>
+    <string name="sound_dsp_direct_off">Raffison Direct / Audio processing off</string>
     <string name="sound_dsp_switch_enhance">Switching to Enhance</string>
-    <string name="sound_dsp_enhancing">Aurio Enhance / Processing PCM</string>
+    <string name="sound_dsp_enhancing">Raffison Enhance / Processing PCM</string>
     <string name="sound_dsp_input_format">DSP input: %1$s / %2$s / 16-bit PCM</string>
     <string name="sound_dsp_unknown_format">Unknown</string>
     <string name="sound_dsp_not_bit_perfect">Unavailable while DSP is active or switching</string>

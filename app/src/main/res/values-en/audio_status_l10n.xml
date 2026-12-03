@@ -29,7 +29,7 @@
     <string name="audio_device_description">%1$s · %2$s</string>
     <string name="sound_analysis_waiting">Waiting for analysis</string>
     <string name="sound_analysis_tag_priority">%1$s tag takes priority / %2$s</string>
-    <string name="sound_dsp_unsupported">Aurio DSP does not support this PCM format</string>
+    <string name="sound_dsp_unsupported">Raffison DSP does not support this PCM format</string>
     <string name="sound_analysis_failed">Couldn’t analyze the track</string>
     <string name="sound_analysis_album_waiting">Waiting for analysis of every track on the album</string>
     <string name="sound_analysis_album_estimate">Estimated album LUFS (weighted average of gated tracks)</string>

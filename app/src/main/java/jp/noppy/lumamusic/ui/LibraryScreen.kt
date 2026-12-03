@@ -555,7 +555,8 @@ internal fun TrackRow(
                 HistoryTrackByline(track.artist, historyTime)
             }
         }
-        if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites), tint = Rose, modifier = Modifier.size(14.dp))
+        if (favorite) Icon(Icons.Rounded.Favorite, stringResource(R.string.common_favorites),
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
         Box {
             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions), Modifier.size(22.dp)) }
             AurioMenu(menu, { menu = false }) {

@@ -11,9 +11,11 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import androidx.media3.common.*
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.audio.*
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.*
 import com.google.common.util.concurrent.Futures
@@ -66,9 +68,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        app.launchMotion.enter(fromLauncher = false, restored = false)
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).build().apply {
-                setSmallIcon(R.drawable.ic_aurio_notification)
+                setSmallIcon(R.drawable.raffison_notification)
             },
         )
         val renderers = object : DefaultRenderersFactory(this) {
@@ -91,10 +94,12 @@ class PlaybackService : MediaSessionService() {
             }
         }.setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(this, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(app.playbackFiles.wrap(DefaultDataSource.Factory(this))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        app.playbackFiles.releasePlayback = ::releaseFileForTagWrite
         app.output.start(
             onDisconnect = {
                 disconnecting.set(true)
@@ -520,7 +525,23 @@ class PlaybackService : MediaSessionService() {
         app.playbackCheckpoints.enqueue(value)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+
+    private fun releaseFileForTagWrite(uri: Uri, hasReaders: Boolean): (() -> Unit)? {
+        val currentFile = player.currentMediaItem?.localConfiguration?.uri
+        if (player.playbackState == Player.STATE_IDLE ||
+            (!hasReaders && (currentFile == null || !app.playbackFiles.isSameFile(uri, currentFile)))) return null
+
+        // Stop releases the source. The playlist, position and playWhenReady stay on this player.
+        player.stop()
+        return {
+            if (session != null && player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+                player.prepare()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        app.playbackFiles.releasePlayback = null
         if (::player.isInitialized) sampleListening(releasing = true)
         scope.cancel()
         if (::player.isInitialized && (restored || player.mediaItemCount > 0)) {

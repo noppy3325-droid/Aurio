@@ -91,13 +91,6 @@ private fun TagStudio(vm: LumaViewModel, track: Track, session: String, close: (
             if (changed) discard = true else close()
         }
     }
-    suspend fun checkPlayback() = withContext(Dispatchers.Main.immediate) {
-        when (vm.playback.editorTrackIsQueued(track.uri)) {
-            true -> throw TagStudioException(R.string.studio_tag_active)
-            null -> throw TagStudioException(R.string.studio_tag_connection)
-            false -> Unit
-        }
-    }
     suspend fun checkpoint(picker: String? = null) {
         val source = snapshot
         val fields = values.mapKeys { it.key.name }
@@ -236,16 +229,13 @@ private fun TagStudio(vm: LumaViewModel, track: Track, session: String, close: (
                 }
             }
             notice?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            if (notice == R.string.studio_tag_connection) TextButton({
-                vm.playback.retryConnection()
-            }, enabled = !busy) { Text(stringResource(R.string.studio_retry)) }
             if (recovery != TagRecovery.NONE) {
                 if (canWrite && recovery == TagRecovery.RESTORE) {
                     TextButton({ confirmRestore = true }, enabled = !busy) { Text(stringResource(R.string.studio_tag_restore)) }
                 }
                 if (recovery == TagRecovery.RECONCILE) TextButton({
                     perform(R.string.studio_tag_recovery_failed) {
-                        vm.library.recoverTrackTags(track, restore = false, ::checkPlayback)
+                        vm.library.recoverTrackTags(track, restore = false)
                         vm.studioSessions.update(session, track.uri) { it.copy(tagSnapshot = null, tags = null) }
                         snapshot = null
                         retry++
@@ -293,7 +283,7 @@ private fun TagStudio(vm: LumaViewModel, track: Track, session: String, close: (
                 val source = snapshot ?: return@Button
                 perform(R.string.studio_tag_save_failed) {
                     checkpoint()
-                    try { vm.library.saveTrackTags(track, source, values, artwork, ::checkPlayback) }
+                    try { vm.library.saveTrackTags(track, source, values, artwork) }
                     finally { recovery = withContext(Dispatchers.IO) { store.recovery(uri) } }
                     vm.notifyStudio(savedText)
                     close()
@@ -307,7 +297,7 @@ private fun TagStudio(vm: LumaViewModel, track: Track, session: String, close: (
         confirmLabel = stringResource(R.string.studio_tag_restore), onConfirm = {
             confirmRestore = false
             perform(R.string.studio_tag_recovery_failed) {
-                vm.library.recoverTrackTags(track, restore = true, ::checkPlayback)
+                vm.library.recoverTrackTags(track, restore = true)
                 vm.studioSessions.update(session, track.uri) { it.copy(tagSnapshot = null, tags = null) }
                 snapshot = null
                 retry++

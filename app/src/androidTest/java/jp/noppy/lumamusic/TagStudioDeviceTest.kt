@@ -4,6 +4,7 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.content.ComponentName
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,6 +36,74 @@ class TagStudioDeviceTest {
     @Test fun m4aTagsRoundTrip() = verify("m4a")
     @Test fun vorbisTagsRoundTrip() = verify("ogg")
 
+    @Test fun tagEditsKeepTheQueueAndTheActiveTrackPosition() = runBlocking(Dispatchers.IO) {
+        val (library, track) = fixture("flac")
+        val (_, next) = fixture("m4a")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        val (editor, future) = withContext(Dispatchers.Main) {
+            PlaybackController(context, scope) to MediaController.Builder(
+                context, SessionToken(context, ComponentName(context, PlaybackService::class.java)),
+            ).buildAsync()
+        }
+        val player = future.get(20, TimeUnit.SECONDS)
+        suspend fun awaitPlayer(predicate: () -> Boolean) = withTimeout(15_000) {
+            while (!withContext(Dispatchers.Main) { predicate() }) delay(40)
+        }
+
+        val before = withContext(Dispatchers.Main) {
+            Triple((0 until player.mediaItemCount).map(player::getMediaItemAt), player.currentMediaItemIndex, player.currentPosition)
+        }
+        val wasPlaying = withContext(Dispatchers.Main) { player.playWhenReady }
+        val activeTags = library.tagStudio.read(Uri.parse(track.uri))
+        val nextTags = library.tagStudio.read(Uri.parse(next.uri))
+        try {
+            withTimeout(20_000) { editor.state.first { it.connected } }
+            withContext(Dispatchers.Main) { assertTrue(editor.play(listOf(track, next), shuffle = false)) }
+            awaitPlayer { player.isPlaying && player.currentPosition >= 400 }
+
+            val nextTitle = "Studio Check Upcoming Edit"
+            library.saveTrackTags(next, nextTags, nextTags.values + (FieldKey.TITLE to nextTitle), TagArtworkEdit.Keep)
+            awaitPlayer { player.isPlaying && player.getMediaItemAt(1).mediaMetadata.title == nextTitle }
+            assertEquals(nextTitle, library.tagStudio.read(Uri.parse(next.uri)).values[FieldKey.TITLE])
+
+            val activeTitle = "Studio Check Active Edit"
+            val playbackPosition = withContext(Dispatchers.Main) { player.currentPosition }
+            library.saveTrackTags(track, activeTags, activeTags.values + (FieldKey.TITLE to activeTitle), TagArtworkEdit.Keep)
+            awaitPlayer { player.isPlaying && player.currentMediaItem?.mediaMetadata?.title == activeTitle }
+            withContext(Dispatchers.Main) {
+                assertTrue(player.currentPosition >= playbackPosition - 100)
+                assertEquals(listOf(track.uri, next.uri), (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId })
+                player.pause()
+            }
+            awaitPlayer { !player.playWhenReady && !player.isPlaying }
+            val pausedPosition = withContext(Dispatchers.Main) { player.currentPosition }
+            library.saveTrackTags(track, library.tagStudio.read(Uri.parse(track.uri)), activeTags.values, TagArtworkEdit.Keep)
+            awaitPlayer { player.playbackState == Player.STATE_READY && player.currentMediaItem?.mediaMetadata?.title == activeTags.values[FieldKey.TITLE] }
+            withContext(Dispatchers.Main) {
+                assertFalse(player.isPlaying)
+                assertTrue(kotlin.math.abs(pausedPosition - player.currentPosition) <= 100L)
+            }
+        } finally {
+            withContext(Dispatchers.Main) { player.pause(); player.clearMediaItems() }
+            try {
+                library.saveTrackTags(track, library.tagStudio.read(Uri.parse(track.uri)), activeTags.values, TagArtworkEdit.Keep)
+                library.saveTrackTags(next, library.tagStudio.read(Uri.parse(next.uri)), nextTags.values, TagArtworkEdit.Keep)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    if (before.first.isNotEmpty()) {
+                        player.setMediaItems(before.first, before.second.coerceIn(before.first.indices), before.third)
+                        player.prepare()
+                        if (wasPlaying) player.play()
+                    }
+                    editor.close()
+                    MediaController.releaseFuture(future)
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
     @Test fun tagWriteInterruptedAfterReplacingFileCanReconcileAndEditAgain() = runBlocking(Dispatchers.IO) {
         val (library, track) = fixture("mp3")
         val uri = Uri.parse(track.uri)
@@ -45,14 +114,14 @@ class TagStudioDeviceTest {
         } else "Studio Check Recovery A"
         try {
             store.write(uri, before, before.values + (FieldKey.TITLE to title), TagArtworkEdit.Keep,
-                checkPlayback = {}, publish = { _, _, _ -> throw SimulatedInterruption() })
+                publish = { _, _, _ -> throw SimulatedInterruption() })
             fail("Expected an interruption")
         } catch (_: SimulatedInterruption) {
             assertEquals(TagRecovery.RECONCILE, store.recovery(uri))
-            library.recoverTrackTags(track, restore = false, checkPlayback = {})
+            library.recoverTrackTags(track, restore = false)
             assertEquals(title, library.dao.track(track.uri)?.title)
             val recovered = store.read(uri)
-            library.saveTrackTags(track, recovered, before.values, TagArtworkEdit.Keep) {}
+            library.saveTrackTags(track, recovered, before.values, TagArtworkEdit.Keep)
             assertEquals(before.values, store.read(uri).values)
         }
     }
@@ -195,7 +264,7 @@ class TagStudioDeviceTest {
                 bitmap.eraseColor(Color.rgb(31, 95, 141))
                 image.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
             } finally { bitmap.recycle() }
-            library.saveTrackTags(track, before, edits, TagArtworkEdit.Replace(Uri.fromFile(image))) {}
+            library.saveTrackTags(track, before, edits, TagArtworkEdit.Replace(Uri.fromFile(image)))
         } finally { image.delete() }
         val after = store.read(uri)
         assertEquals(edits, after.values)
@@ -206,7 +275,7 @@ class TagStudioDeviceTest {
         assertEquals(edits[FieldKey.LYRICS], refreshed.embeddedLyrics)
         assertEquals(user, library.dao.userTrack(track.uri))
         assertNotNull(refreshed.artwork)
-        library.saveTrackTags(refreshed, after, after.values, TagArtworkEdit.Remove) {}
+        library.saveTrackTags(refreshed, after, after.values, TagArtworkEdit.Remove)
         assertNull(library.dao.track(track.uri)?.artwork)
     }
 

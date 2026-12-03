@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 
-val Rose = LumaColors.Accent
 val Ink = LumaColors.Dark
 
 @Composable fun Artwork(uri: String?, title: String, modifier: Modifier = Modifier, radius: Int = 14) {

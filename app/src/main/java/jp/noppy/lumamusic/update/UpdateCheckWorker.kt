@@ -7,8 +7,9 @@ import jp.noppy.lumamusic.LumaApp
 
 class UpdateCheckWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        val updates = (applicationContext as LumaApp).updates
-        return if (updates.check(manual = false)) Result.success() else Result.retry()
+        val app = applicationContext as LumaApp
+        app.launchMotion.enter(fromLauncher = false, restored = false)
+        return if (app.updates.check(manual = false)) Result.success() else Result.retry()
     }
 
     companion object {

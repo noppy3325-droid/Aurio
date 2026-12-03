@@ -21,14 +21,14 @@
     <string name="update_postponed">Update reminders are hidden for 24 hours.</string>
     <string name="update_skip">Skip this version</string>
     <string name="update_skipped">Reminders for this version are hidden.</string>
-    <string name="update_unknown_sources">Allow app installs from Aurio in device settings to continue.</string>
+    <string name="update_unknown_sources">Allow app installs from Raffison in device settings to continue.</string>
     <string name="update_device_settings">Open device settings</string>
     <string name="update_preparing">Preparing the installation</string>
     <string name="update_open_confirmation">Open Android confirmation</string>
     <string name="update_installing">Confirm the installation in Android.</string>
     <string name="update_processing">Android is processing the installation</string>
-    <string name="update_install_cancelled">Installation cancelled. You can keep using the current version of Aurio.</string>
-    <string name="update_installed">Aurio updated to %1$s.</string>
+    <string name="update_install_cancelled">Installation cancelled. You can keep using the current version of Raffison.</string>
+    <string name="update_installed">Raffison updated to %1$s.</string>
     <string name="update_auto_check">Check for updates automatically</string>
     <string name="update_notifications">Notify me about updates</string>
     <string name="update_notification_settings">Open notification settings</string>
@@ -38,8 +38,8 @@
     <string name="update_cannot_open">This device could not open the requested screen.</string>
     <string name="update_mobile_title">Download over mobile data?</string>
     <string name="update_mobile_explanation">Wi-Fi is unavailable. This will download %1$s.</string>
-    <string name="update_install_title">Install Aurio %1$s?</string>
-    <string name="update_install_explanation">Aurio saves your playback position and queue, then opens Android confirmation. Playback may pause during the update.</string>
+    <string name="update_install_title">Install Raffison %1$s?</string>
+    <string name="update_install_explanation">Raffison saves your playback position and queue, then opens Android confirmation. Playback may pause during the update.</string>
     <string name="update_problem_rate">Update checks are rate limited. Try again later.</string>
     <string name="update_problem_release">The release information could not be verified. Check GitHub Releases.</string>
     <string name="update_problem_compatibility">No compatible update file was found for this device.</string>
@@ -49,10 +49,10 @@
     <string name="update_problem_network">Could not connect to GitHub. Check your connection and retry.</string>
     <string name="update_problem_playback">The playback position could not be saved. Wait a moment and retry.</string>
     <string name="update_problem_conflict">Finish the other installation and retry.</string>
-    <string name="update_problem_install">Installation did not finish. You can keep using the current version of Aurio.</string>
+    <string name="update_problem_install">Installation did not finish. You can keep using the current version of Raffison.</string>
     <string name="update_problem_changed">The update file has changed. Download the update and try installing again.</string>
     <string name="update_available_short">Update %1$s available</string>
     <string name="update_notification_channel">Software updates</string>
-    <string name="update_notification_title">Aurio %1$s is available</string>
+    <string name="update_notification_title">Raffison %1$s is available</string>
     <string name="update_notification_open">View update details</string>
 </resources>

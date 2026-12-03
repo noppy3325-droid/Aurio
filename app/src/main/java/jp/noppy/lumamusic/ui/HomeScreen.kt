@@ -68,19 +68,19 @@ internal fun HomeScreen(
     }
     BackHandler(active && showRecords) { showRecords = false }
     val byUri = remember(tracks) { tracks.associateBy { it.uri } }
-    val availableHistory = remember(history, byUri) {
-        val byStableId by lazy(LazyThreadSafetyMode.NONE) { tracks.associateBy { stableTrackId(it.uri) } }
-        history.mapNotNull { entry ->
-            val track = byUri[entry.trackUri] ?: byStableId[stableTrackId(entry.trackUri)]
-            track?.let { entry to it }
-        }
-    }
-    val recent = remember(availableHistory) { availableHistory.distinctBy { stableTrackId(it.second.uri) }.take(6) }
+    val recent = remember(displayedFeed.recent, byUri) { displayedFeed.recent.mapNotNull(byUri::get) }
     val featured = remember(displayedFeed.featured, byUri) { displayedFeed.featured.mapNotNull(byUri::get) }
     val frequent = remember(displayedFeed.frequent, byUri) { displayedFeed.frequent.mapNotNull(byUri::get) }
     val rediscover = remember(displayedFeed.rediscover, byUri) { displayedFeed.rediscover.mapNotNull(byUri::get) }
     val favorites = remember(users) { users.filter { it.favorite }.map { it.uri }.toSet() }
     if (showRecords) {
+        val availableHistory = remember(history, byUri) {
+            val byStableId by lazy(LazyThreadSafetyMode.NONE) { tracks.associateBy { stableTrackId(it.uri) } }
+            history.mapNotNull { entry ->
+                val track = byUri[entry.trackUri] ?: byStableId[stableTrackId(entry.trackUri)]
+                track?.let { entry to it }
+            }
+        }
         recordsState.SaveableStateProvider("listening-records") {
             ListeningRecordsScreen(
                 vm, recordsTab, { recordsTab = it }, { showRecords = false }, history.isNotEmpty(),
@@ -150,7 +150,7 @@ internal fun HomeScreen(
             if (history.isEmpty()) item {
                 Text(stringResource(R.string.home_history_empty), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(recent, key = { it.first.id }) { (_, track) ->
+            items(recent, key = { "recent:${it.uri}" }) { track ->
                 Box(Modifier.padding(horizontal = 24.dp)) { TrackRow(track, track.uri in favorites, { vm.browseTrack(listOf(track), 0, openPlayer) }, { vm.favorite(track.uri) }, vm, playlists, playback.mediaId == track.uri, playback.playing) }
             }
         }
@@ -214,12 +214,8 @@ internal fun HomeShelf(
                 ) {
                     Artwork(track.artworkThumbnail ?: track.artwork, track.album, Modifier.fillMaxWidth().aspectRatio(1f), 16)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            TrackText(track.title, Modifier.fillMaxWidth(),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                            TrackText(track.artist, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        TrackText(track.title, Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreHoriz, stringResource(R.string.library_track_actions)) }
@@ -228,6 +224,8 @@ internal fun HomeShelf(
                             }
                         }
                     }
+                    TrackText(track.artist, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
             }
         }

@@ -28,9 +28,9 @@
     <string name="sound_dsp_status">音質の状態</string>
     <string name="sound_dsp_waiting">PCM入力待ち（再生すると状態を確認できます）</string>
     <string name="sound_dsp_switch_direct">Directへ切替中</string>
-    <string name="sound_dsp_direct_off">Aurio Direct / アプリ内補正 OFF</string>
+    <string name="sound_dsp_direct_off">Raffison Direct / アプリ内補正 OFF</string>
     <string name="sound_dsp_switch_enhance">Enhanceへ切替中</string>
-    <string name="sound_dsp_enhancing">Aurio Enhance / PCM処理中</string>
+    <string name="sound_dsp_enhancing">Raffison Enhance / PCM処理中</string>
     <string name="sound_dsp_input_format">DSP入力: %1$s / %2$s / PCM 16bit</string>
     <string name="sound_dsp_unknown_format">不明</string>
     <string name="sound_dsp_not_bit_perfect">対象外（DSP適用・切替中）</string>

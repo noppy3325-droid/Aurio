@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="icon_settings">App icon</string>
-    <string name="icon_rose">Rose (default)</string>
-    <string name="icon_sapphire">Sapphire</string>
-    <string name="icon_jade">Jade</string>
-    <string name="icon_amethyst">Amethyst</string>
+    <string name="icon_rose">Porcelain (default)</string>
+    <string name="icon_sapphire">Graphite</string>
+    <string name="icon_jade">Silver</string>
+    <string name="icon_amethyst">Charcoal</string>
     <string name="icon_change_failed">Could not change the app icon. Try again.</string>
     <string name="studio_lyrics">Edit lyrics</string>
     <string name="studio_progress">%1$d / %2$d lines</string>
@@ -72,7 +72,7 @@
     <string name="studio_embedded_plain">Embedded lyrics</string>
     <string name="studio_tag_unsupported">Tags in this format are read-only.</string>
     <string name="studio_tag_access">The file is read-only. Add its music folder again in Settings to grant write access.</string>
-    <string name="studio_tag_active">This track is in the playback queue. Switch to a different queue before saving.</string>
+    <string name="studio_tag_active">Playback is still using this file. Wait a moment, then try saving again.</string>
     <string name="studio_tag_save_failed">Could not save the track file. Check its format, access, and available space.</string>
     <string name="studio_tag_external_change">The track file changed. Reopen the editor.</string>
     <string name="studio_tag_recovery_failed">The track could not be restored. A recovery copy remains in the app.</string>
@@ -88,12 +88,11 @@
     <string name="studio_artwork_add">Add artwork</string>
     <string name="studio_retry">Check again</string>
     <string name="studio_cover_pick_again">Could not open the image. Choose the artwork again.</string>
-    <string name="studio_tag_connection">Playback is disconnected. Try saving when it reconnects.</string>
     <string name="studio_tag_read_failed">Could not read the track information. Check that the file can be opened.</string>
     <string name="studio_tag_storage">There is not enough space to keep a recovery copy.</string>
     <string name="studio_tag_recovery_pending">Review the previous write before editing this track again.</string>
     <string name="studio_tag_restore">Restore original file</string>
-    <string name="studio_tag_restore_note">Aurio will keep a private copy of the current file before replacing it with the recovery copy.</string>
+    <string name="studio_tag_restore_note">Raffison will keep a private copy of the current file before replacing it with the recovery copy.</string>
     <string name="studio_tag_reconcile">Verify and resume editing</string>
     <string name="studio_sidecar_recovery">Lyrics file needs recovery</string>
     <string name="studio_timing_invalid">Check for missing timestamps, timestamps outside the track, or timestamps out of order.</string>

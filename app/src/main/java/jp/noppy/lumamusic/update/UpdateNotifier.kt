@@ -36,7 +36,7 @@ internal object UpdateNotifier {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val destination = PendingIntent.getActivity(context, Notification, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, Channel)
-            .setSmallIcon(R.drawable.ic_aurio_notification)
+            .setSmallIcon(R.drawable.raffison_notification)
             .setContentTitle(context.localizedText(R.string.update_notification_title, version))
             .setContentText(context.localizedText(R.string.update_notification_open))
             .setOnlyAlertOnce(true)

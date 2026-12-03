@@ -21,14 +21,14 @@
     <string name="update_postponed">更新のお知らせを24時間非表示にしました。</string>
     <string name="update_skip">このバージョンをスキップ</string>
     <string name="update_skipped">このバージョンのお知らせを非表示にしました。</string>
-    <string name="update_unknown_sources">インストールするには、端末の設定でAurioからのアプリのインストールを許可してください。</string>
+    <string name="update_unknown_sources">インストールするには、端末の設定でRaffisonからのアプリのインストールを許可してください。</string>
     <string name="update_device_settings">端末の設定を開く</string>
     <string name="update_preparing">インストールを準備中</string>
     <string name="update_open_confirmation">Androidの確認画面を開く</string>
     <string name="update_installing">Androidでインストールを確認してください。</string>
     <string name="update_processing">Androidでインストールを処理中</string>
-    <string name="update_install_cancelled">インストールをキャンセルしました。現在のAurioを引き続き使えます。</string>
-    <string name="update_installed">Aurio %1$sに更新しました。</string>
+    <string name="update_install_cancelled">インストールをキャンセルしました。現在のRaffisonを引き続き使えます。</string>
+    <string name="update_installed">Raffison %1$sに更新しました。</string>
     <string name="update_auto_check">更新を自動で確認する</string>
     <string name="update_notifications">更新を通知する</string>
     <string name="update_notification_settings">端末の通知設定を開く</string>
@@ -38,7 +38,7 @@
     <string name="update_cannot_open">この端末で画面を開けませんでした。</string>
     <string name="update_mobile_title">モバイル通信でダウンロードしますか？</string>
     <string name="update_mobile_explanation">Wi-Fiに接続していません。%1$sのデータをダウンロードします。</string>
-    <string name="update_install_title">Aurio %1$sをインストールしますか？</string>
+    <string name="update_install_title">Raffison %1$sをインストールしますか？</string>
     <string name="update_install_explanation">再生位置とキューを保存して、Androidの確認画面を開きます。更新中は再生が一時的に中断される場合があります。</string>
     <string name="update_problem_rate">更新確認が制限されています。時間を置いてからやり直してください。</string>
     <string name="update_problem_release">公開された更新情報を確認できませんでした。GitHubのリリースを確認してください。</string>
@@ -49,10 +49,10 @@
     <string name="update_problem_network">GitHubに接続できませんでした。通信環境を確認してやり直してください。</string>
     <string name="update_problem_playback">再生位置を保存できませんでした。少し待ってからインストールをやり直してください。</string>
     <string name="update_problem_conflict">端末の別のインストール処理を終了してからやり直してください。</string>
-    <string name="update_problem_install">インストールを完了できませんでした。現在のAurioを引き続き使えます。</string>
+    <string name="update_problem_install">インストールを完了できませんでした。現在のRaffisonを引き続き使えます。</string>
     <string name="update_problem_changed">更新ファイルが変わりました。ダウンロードしてからもう一度インストールしてください。</string>
     <string name="update_available_short">更新 %1$sが利用できます</string>
     <string name="update_notification_channel">ソフトウェアアップデート</string>
-    <string name="update_notification_title">Aurio %1$sが利用できます</string>
+    <string name="update_notification_title">Raffison %1$sが利用できます</string>
     <string name="update_notification_open">更新内容を確認</string>
 </resources>

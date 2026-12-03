@@ -56,6 +56,38 @@ class ReleaseRepositoryTest {
         Unit
     }
 
+    @Test fun downloadsTheCompatibilityAssetAcrossTheRebrandAndTheNextUpdate() = runBlocking {
+        val versions = listOf("2.0.1", "2.1.0", "2.1.1")
+        for ((index, pair) in versions.zipWithNext().withIndex()) {
+            val (installed, available) = pair
+            val tag = "v$available"
+            val root = "https://github.com/noppy3325-droid/Aurio/releases/download/$tag"
+            val compatibilityName = "Aurio-$available.apk"
+            val displayName = "Raffison-$tag.apk"
+            val installedCode = 47L + index
+            val metadata = manifestJson(available, (installedCode + 1).toString(), assetName = compatibilityName).toByteArray()
+            val response = releaseJson(tag, assets = listOf(
+                assetJson("update.json", metadata, root),
+                assetJson(compatibilityName, apkBytes, root),
+                assetJson(displayName, apkBytes, root),
+            )).toByteArray()
+            val repository = ReleaseRepository(deviceSdk = 34, deviceAbis = setOf("arm64-v8a"), openConnection = { url ->
+                when (url.toString()) {
+                    latestUrl -> Connection(url, 200, response)
+                    "$root/update.json" -> Connection(url, 200, metadata)
+                    "$root/$compatibilityName" -> Connection(url, 200, apkBytes)
+                    else -> error("Unexpected request to $url")
+                }
+            })
+            val candidate = (repository.check(installed, installedCode, null) as ReleaseCheck.Fresh).candidate!!
+            assertEquals(compatibilityName, candidate.assetName)
+            assertEquals(installedCode + 1, candidate.versionCode)
+            val output = temporary.newFile()
+            repository.download(candidate, output) {}
+            assertEquals(apkBytes.toList(), output.readBytes().toList())
+        }
+    }
+
     @Test fun sendsConditionalHeaderAndHandlesMissingEtag() = runBlocking {
         val transport = Transport()
         assertNull(transport.fresh("1.9.0").etag)
@@ -261,8 +293,8 @@ class ReleaseRepositoryTest {
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
-        fun assetJson(name: String, bytes: ByteArray): String =
-            """{"name":"$name","size":${bytes.size},"state":"uploaded","digest":"sha256:${sha256(bytes)}","browser_download_url":"$assetRoot/$name"}"""
+        fun assetJson(name: String, bytes: ByteArray, root: String = assetRoot): String =
+            """{"name":"$name","size":${bytes.size},"state":"uploaded","digest":"sha256:${sha256(bytes)}","browser_download_url":"$root/$name"}"""
 
         fun releaseJson(
             tag: String = "v1.10.0",
@@ -276,6 +308,7 @@ class ReleaseRepositoryTest {
             versionCode: String = "100",
             minSdk: Int = 29,
             abis: String = "\"universal\"",
-        ): String = """{"versionName":"$versionName","versionCode":$versionCode,"minSdk":$minSdk,"abis":[$abis],"assetName":"$apkName","size":${apkBytes.size},"sha256":"$apkDigest"}"""
+            assetName: String = apkName,
+        ): String = """{"versionName":"$versionName","versionCode":$versionCode,"minSdk":$minSdk,"abis":[$abis],"assetName":"$assetName","size":${apkBytes.size},"sha256":"$apkDigest"}"""
     }
 }

@@ -1,6 +1,9 @@
 <resources>
-    <color name="launcher_rose">#3C081E</color>
-    <color name="launcher_sapphire">#051344</color>
-    <color name="launcher_jade">#033432</color>
-    <color name="launcher_amethyst">#2B073B</color>
+    <color name="launcher_rose">#F5F5F5</color>
+    <color name="launcher_sapphire">#4C4C50</color>
+    <color name="launcher_jade">#C9C9CC</color>
+    <color name="launcher_amethyst">#202023</color>
+    <color name="raffison_launch_background">#F5F5F7</color>
+    <color name="raffison_native_accent">#455D73</color>
+    <bool name="raffison_light_system_bars">true</bool>
 </resources>

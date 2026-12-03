@@ -91,7 +91,7 @@ class PlaybackDeviceTest {
             fun aurioSmallIcon(): Icon? = notifications.activeNotifications
                 .asSequence()
                 .mapNotNull { it.notification.smallIcon }
-                .firstOrNull { it.type == Icon.TYPE_RESOURCE && it.resPackage == context.packageName && it.resId == R.drawable.ic_aurio_notification }
+                .firstOrNull { it.type == Icon.TYPE_RESOURCE && it.resPackage == context.packageName && it.resId == R.drawable.raffison_notification }
             await("Aurio's own playback notification uses the small icon") { aurioSmallIcon() != null }
             val notificationDrawable = checkNotNull(aurioSmallIcon()?.loadDrawable(context))
             writeBrandArtwork(context, "notification-small.png", notificationDrawable, size = 24)
