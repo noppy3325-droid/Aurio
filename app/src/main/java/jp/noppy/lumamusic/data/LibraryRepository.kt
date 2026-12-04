@@ -216,17 +216,17 @@ class LibraryRepository internal constructor(
                 db.withTransaction { pendingLyrics.forEach { (uri, lyrics) -> dao.externalLyrics(uri, lyrics) } }
                 dbTime.addAndGet(SystemClock.elapsedRealtime() - started)
             }
-            // Remove references only after a complete traversal, and only after a second explicit missing-file check.
             for ((folder, found, enumerationError, sidecars) in inventory) {
-                // Remove only library references to conclusively identified metadata files.
-                // The source files and user-edited metadata are retained.
-                if (sidecars.isNotEmpty()) db.withTransaction { sidecars.forEach { dao.removeRef(folder.uri, it) } }
-                val partial = enumerationError ?: if (found.any { it in failedUris }) context.localizedText(R.string.folder_tag_failed) else null
-                if (partial == null) {
-                    val removed = dao.refsForFolder(folder.uri).filter { it.trackUri !in found }
-                    val missing = removed.filter { confirmedMissing(it.trackUri) }
-                    db.withTransaction { missing.forEach { dao.removeRef(folder.uri, it.trackUri) }; dao.folder(folder.copy(error = null)) }
-                } else dao.folder(folder.copy(error = partial))
+                // A complete inventory establishes folder membership even when individual document queries fail.
+                // In an incomplete inventory, only positively identified AppleDouble rows can be removed.
+                val staleRefs = if (enumerationError == null) {
+                    dao.refsForFolder(folder.uri).mapNotNull { ref -> ref.trackUri.takeUnless(found::contains) }
+                } else sidecars
+                val folderError = enumerationError ?: if (found.any { it in failedUris }) context.localizedText(R.string.folder_tag_failed) else null
+                db.withTransaction {
+                    for (uri in staleRefs) dao.removeRef(folder.uri, uri)
+                    dao.folder(folder.copy(error = folderError))
+                }
             }
         } catch (e: CancellationException) {
             mutableScan.update { it.copy(status = "CANCELLED", message = context.localizedText(R.string.folder_scan_cancelled)) }
@@ -251,20 +251,20 @@ class LibraryRepository internal constructor(
         val cursor = context.contentResolver.query(uri, columns, null, null, null) ?: error(context.localizedText(R.string.folder_list_failed))
         timing.addAndGet(SystemClock.elapsedRealtime() - queryStarted)
         cursor.use {
+            val extras = cursor.extras
+            if (extras.getBoolean(DocumentsContract.EXTRA_LOADING) || extras.containsKey(DocumentsContract.EXTRA_ERROR)) {
+                error(context.localizedText(R.string.folder_list_failed))
+            }
             while (true) {
                 val started = SystemClock.elapsedRealtime()
                 if (!cursor.moveToNext()) { timing.addAndGet(SystemClock.elapsedRealtime() - started); break }
-                val id = cursor.getString(0) ?: continue
+                val id = cursor.getString(0)?.takeIf(String::isNotBlank) ?: error(context.localizedText(R.string.folder_list_failed))
                 val node = Node(DocumentsContract.buildDocumentUriUsingTree(directory, id).toString(), cursor.getString(1) ?: id.substringAfterLast('/'), cursor.getString(2).orEmpty(), if (cursor.isNull(3)) 0 else cursor.getLong(3), if (cursor.isNull(4)) 0 else cursor.getLong(4))
                 timing.addAndGet(SystemClock.elapsedRealtime() - started)
                 visit(node)
             }
         }
     }
-    private fun confirmedMissing(uri: String): Boolean = try {
-        context.contentResolver.query(Uri.parse(uri), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { !it.moveToFirst() } ?: false
-    } catch (_: java.io.FileNotFoundException) { true } catch (_: Exception) { false }
-
     private fun readBasic(track: Track): Track {
         val retriever = MediaMetadataRetriever()
         try {

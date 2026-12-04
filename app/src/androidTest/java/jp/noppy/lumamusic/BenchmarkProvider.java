@@ -29,6 +29,9 @@ public final class BenchmarkProvider extends ContentProvider {
     private volatile long sizeExtra = 0L;
     private volatile boolean deny = false;
     private volatile boolean sidecar = false;
+    private volatile boolean loading = false;
+    private volatile boolean nullForMissing = false;
+    private volatile String unreadableDocument;
     private File wav;
 
     @Override
@@ -67,10 +70,19 @@ public final class BenchmarkProvider extends ContentProvider {
             int fileCount = count;
             for (int i = 0; i < fileCount; i++) addDocument(cursor, columns, "f" + i);
             if (sidecar) addDocument(cursor, columns, "sidecar");
+            if (loading) {
+                Bundle extras = new Bundle();
+                extras.putBoolean(DocumentsContract.EXTRA_LOADING, true);
+                cursor.setExtras(extras);
+            }
         } else {
             String id = uri.getLastPathSegment();
             if (id == null) id = "root";
             if ("root".equals(id) || (sidecar && "sidecar".equals(id)) || isExistingFile(id)) addDocument(cursor, columns, id);
+            if (nullForMissing && cursor.getCount() == 0) {
+                cursor.close();
+                return null;
+            }
         }
         return cursor;
     }
@@ -105,6 +117,10 @@ public final class BenchmarkProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         opens.incrementAndGet();
+        String unreadable = unreadableDocument;
+        if (unreadable != null && unreadable.equals(uri.getLastPathSegment())) {
+            throw new FileNotFoundException("Fixture metadata unavailable");
+        }
         long delay = openDelay;
         if (delay > 0) {
             try {
@@ -135,6 +151,9 @@ public final class BenchmarkProvider extends ContentProvider {
             sizeExtra = extras != null ? extras.getLong("sizeExtra", 0L) : 0L;
             deny = extras != null && extras.getBoolean("deny", false);
             sidecar = extras != null && extras.getBoolean("sidecar", false);
+            loading = extras != null && extras.getBoolean("loading");
+            nullForMissing = extras != null && extras.getBoolean("nullForMissing");
+            unreadableDocument = extras == null ? null : extras.getString("unreadableDocument");
         }
         return result;
     }

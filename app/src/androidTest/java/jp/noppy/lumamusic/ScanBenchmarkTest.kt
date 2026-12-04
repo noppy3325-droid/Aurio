@@ -9,6 +9,9 @@ import androidx.room.Room
 import jp.noppy.lumamusic.data.MusicFolder
 import jp.noppy.lumamusic.data.LibraryDatabase
 import jp.noppy.lumamusic.data.LibraryRepository
+import jp.noppy.lumamusic.data.PlayHistory
+import jp.noppy.lumamusic.data.UserTrack
+import jp.noppy.lumamusic.ui.recentHomeTracks
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.Test
@@ -67,9 +70,63 @@ class ScanBenchmarkTest {
             assertEquals("PARTIAL_FAILURE",library.scan.value.status)
             assertEquals("Permission loss must retain references",32,library.dao.tracksInFolder(folder.uri).size)
             configure(count=31); library.rescan()
-            assertEquals("Only explicitly confirmed deletions remove references",31,library.dao.tracksInFolder(folder.uri).size)
+            assertEquals("A complete inventory removes a missing track's reference",31,library.dao.tracksInFolder(folder.uri).size)
         } finally { configure(count=200); db.close() }
     }
+
+    @Test fun rescanReconcilesCompleteFolderListsAndPreservesIncompleteOnes() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tree = DocumentsContract.buildTreeDocumentUri(checkNotNull(provider.authority), "root")
+        val folder = MusicFolder(tree.toString(), "Rescan fixture")
+        val kept = DocumentsContract.buildDocumentUriUsingTree(tree, "f0").toString()
+        val removed = DocumentsContract.buildDocumentUriUsingTree(tree, "f1").toString()
+        val saved = UserTrack(removed, favorite = true, lyrics = "Saved lyrics")
+
+        fun configure(count: Int, loading: Boolean = false, unreadableDocument: String? = null) {
+            context.contentResolver.call(provider, "configure", null, Bundle().apply {
+                putInt("count", count)
+                putBoolean("nullForMissing", true)
+                putBoolean("loading", loading)
+                putString("unreadableDocument", unreadableDocument)
+            })
+        }
+
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        val library = LibraryRepository(context, db)
+        try {
+            configure(2)
+            library.dao.folder(folder)
+            library.rescan(force = true)
+            library.dao.userTrack(saved)
+            library.dao.insertHistory(PlayHistory(trackUri = removed, playedAt = 1_000L))
+            assertEquals(setOf(kept, removed), library.tracks.first().map { it.uri }.toSet())
+
+            configure(1)
+            library.rescan(force = true)
+            val current = library.tracks.first()
+            assertEquals("Deleted file must disappear even when its individual query returns null", listOf(kept), current.map { it.uri })
+            val history = library.dao.history().first()
+            assertEquals(listOf(removed), history.map { it.trackUri })
+            assertTrue(recentHomeTracks(current, history) { it }.isEmpty())
+            assertEquals(saved, library.dao.userTrack(removed))
+
+            configure(2)
+            library.rescan(force = true)
+            configure(1, loading = true)
+            library.rescan(force = true)
+            assertEquals("PARTIAL_FAILURE", library.scan.value.status)
+            assertEquals(setOf(kept, removed), library.tracks.first().map { it.uri }.toSet())
+
+            configure(1, unreadableDocument = "f0")
+            library.rescan(force = true)
+            assertEquals("PARTIAL_FAILURE", library.scan.value.status)
+            assertEquals(listOf(kept), library.tracks.first().map { it.uri })
+        } finally {
+            context.contentResolver.call(provider, "configure", null, null)
+            db.close()
+        }
+    }
+
     @Test fun synthetic200ColdAndUnchangedScans() = runBlocking {
         val ctx=InstrumentationRegistry.getInstrumentation().targetContext
         val db=androidx.room.Room.inMemoryDatabaseBuilder(ctx,jp.noppy.lumamusic.data.LibraryDatabase::class.java).build()
